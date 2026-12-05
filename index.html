@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#090909">
+  <title>Personal Finance Tracker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand"><span class="brand-mark">₱</span><span>Ledger<span class="brand-light">ly</span></span></div>
+      <div class="nav-label">WORKSPACE</div>
+      <nav class="nav">
+        <button class="nav-item active" data-page="dashboard"><span>▦</span> Dashboard</button>
+        <button class="nav-item" data-page="transactions"><span>↕</span> Transactions</button>
+        <button class="nav-item" data-page="accounts"><span>▣</span> Accounts</button>
+        <button class="nav-item" data-page="budgets"><span>◫</span> Budgets</button>
+        <button class="nav-item" data-page="recurring"><span>⟳</span> Recurring</button>
+        <button class="nav-item" data-page="reports"><span>▥</span> Reports</button>
+        <button class="nav-item" data-page="categories"><span>▤</span> Categories</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="sync-card"><span class="sync-dot" id="syncDot"></span><div><strong id="syncText">Not connected</strong><small>Google Sheets</small></div></div>
+        <button class="nav-item" id="settingsBtn"><span>⚙</span> Settings</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <button class="mobile-menu" id="mobileMenu" aria-label="Open navigation">☰</button>
+        <div><div class="eyebrow" id="pageEyebrow">OVERVIEW</div><h1 id="pageTitle">Dashboard</h1></div>
+        <div class="top-actions">
+          <button class="icon-btn" id="themeToggle" title="Toggle theme">☼</button>
+          <button class="secondary-btn" id="quickTransfer">⇄ <span>Transfer</span></button>
+          <button class="primary-btn" id="quickAdd">＋ <span>Add transaction</span></button>
+        </div>
+      </header>
+
+      <section class="page active" id="page-dashboard">
+        <div class="welcome-row"><div><h2>Your money, in focus.</h2><p>A clear view of your personal finances.</p></div><input type="month" id="dashMonth" class="month-input"></div>
+        <div class="summary-grid">
+          <article class="summary-card balance-card"><div class="card-top"><span>Total balance</span><span class="card-icon">₱</span></div><div class="metric" id="totalBalance">₱0.00</div><div class="metric-note">Across all accounts</div></article>
+          <article class="summary-card"><div class="card-top"><span>Income</span><span class="card-icon income-icon">↗</span></div><div class="metric income-text" id="totalIncome">₱0.00</div><div class="metric-note">Selected month</div></article>
+          <article class="summary-card"><div class="card-top"><span>Expenses</span><span class="card-icon expense-icon">↘</span></div><div class="metric expense-text" id="totalExpense">₱0.00</div><div class="metric-note">Selected month</div></article>
+          <article class="summary-card"><div class="card-top"><span>Net cash flow</span><span class="card-icon">⌁</span></div><div class="metric" id="netFlow">₱0.00</div><div class="metric-note">Income minus expenses</div></article>
+        </div>
+        <article class="panel account-overview"><div class="panel-heading"><div><h3>Account balances</h3><p>Available balances and credit-card outstanding amounts</p></div><button class="text-btn" data-goto="accounts">Manage accounts →</button></div><div id="dashboardAccounts" class="account-mini-grid"></div></article>
+        <div class="dashboard-grid">
+          <article class="panel chart-panel"><div class="panel-heading"><div><h3>Cash flow</h3><p>Income and expenses by day</p></div><span class="period-chip">This month</span></div><div class="chart-wrap"><canvas id="cashflowChart"></canvas></div></article>
+          <article class="panel chart-panel"><div class="panel-heading"><div><h3>Spending breakdown</h3><p>Expenses by category</p></div></div><div class="donut-wrap"><canvas id="categoryChart"></canvas></div><div id="categoryLegend" class="legend-list"></div></article>
+        </div>
+        <article class="panel"><div class="panel-heading"><div><h3>Recent transactions</h3><p>Your latest recorded activity</p></div><button class="text-btn" data-goto="transactions">View all →</button></div><div class="table-wrap"><table><thead><tr><th>TRANSACTION</th><th>ACCOUNT</th><th>DATE</th><th>AMOUNT</th><th></th></tr></thead><tbody id="recentRows"></tbody></table></div></article>
+      </section>
+
+      <section class="page" id="page-transactions">
+        <div class="toolbar"><div class="filters"><input id="transactionSearch" type="search" placeholder="Search transactions…"><select id="typeFilter"><option value="">All types</option><option>Income</option><option>Expense</option></select><input id="transactionMonth" type="month"></div><button class="primary-btn" id="addTransaction">＋ Add transaction</button></div>
+        <article class="panel"><div class="table-wrap"><table><thead><tr><th>TRANSACTION</th><th>CATEGORY</th><th>ACCOUNT</th><th>DATE</th><th>AMOUNT</th><th>ACTIONS</th></tr></thead><tbody id="transactionRows"></tbody></table></div><div class="empty-state hidden" id="transactionEmpty">No transactions match your filters.</div></article>
+      </section>
+
+      <section class="page" id="page-budgets">
+        <div class="section-intro"><div><h2>Monthly budgets</h2><p>Set spending limits and monitor category usage.</p></div><button class="primary-btn" id="addBudget">＋ Create budget</button></div>
+        <div id="budgetAlertSummary" class="alert-stack"></div>
+        <div class="budget-grid" id="budgetList"></div>
+      </section>
+
+      <section class="page" id="page-accounts">
+        <div class="section-intro"><div><h2>Your accounts</h2><p>Set opening balances and track account-level activity.</p></div><button class="primary-btn" id="accountTransfer">⇄ Transfer funds</button></div>
+        <div id="accountGrid" class="account-grid"></div>
+        <article class="panel"><div class="panel-heading"><div><h3>Recent transfers</h3><p>Internal movements between your accounts; excluded from income and expenses.</p></div></div><div class="table-wrap"><table><thead><tr><th>DATE</th><th>FROM</th><th>TO</th><th>DESCRIPTION</th><th>AMOUNT</th><th>ACTIONS</th></tr></thead><tbody id="transferRows"></tbody></table></div><div class="empty-state hidden" id="transferEmpty">No transfers recorded yet.</div></article>
+        <article class="panel backup-panel"><div class="panel-heading"><div><h3>Backup & restore</h3><p>Download a complete copy of your Ledgerly data or restore from a backup JSON file.</p></div></div><div class="backup-actions"><button class="secondary-btn" id="backupExport">↓ Download backup</button><button class="secondary-btn" id="backupImportBtn">↑ Restore backup</button><input type="file" id="backupFile" accept="application/json,.json" hidden></div><p class="helper-note">Restore replaces the current transactions, categories, budgets, recurring schedules, transfers, and account settings. Export a backup first. Do not share backup files; they contain your financial records.</p></article>
+      </section>
+
+      <section class="page" id="page-recurring">
+        <div class="section-intro"><div><h2>Recurring transactions</h2><p>Manage scheduled income and expenses. Due items are posted when the app syncs.</p></div><button class="primary-btn" id="addRecurring">＋ Add schedule</button></div>
+        <article class="panel"><div class="table-wrap"><table><thead><tr><th>SCHEDULE</th><th>TYPE</th><th>ACCOUNT</th><th>FREQUENCY</th><th>NEXT DATE</th><th>AMOUNT</th><th>ACTIONS</th></tr></thead><tbody id="recurringRows"></tbody></table></div><div class="empty-state hidden" id="recurringEmpty">No recurring schedules yet.</div></article>
+      </section>
+
+      <section class="page" id="page-reports">
+        <div class="welcome-row"><div><h2>Monthly reports</h2><p>Review trends and understand where money goes.</p></div><input type="month" id="reportMonth" class="month-input"></div>
+        <div class="summary-grid report-summary"><article class="summary-card"><div class="card-top">Income</div><div class="metric income-text" id="reportIncome">₱0.00</div></article><article class="summary-card"><div class="card-top">Expenses</div><div class="metric expense-text" id="reportExpense">₱0.00</div></article><article class="summary-card"><div class="card-top">Savings rate</div><div class="metric" id="savingsRate">0%</div></article></div>
+        <div class="dashboard-grid"><article class="panel chart-panel"><div class="panel-heading"><div><h3>Monthly trend</h3><p>Last six months</p></div></div><div class="chart-wrap"><canvas id="trendChart"></canvas></div></article><article class="panel chart-panel"><div class="panel-heading"><div><h3>Expense categories</h3><p>Selected month</p></div></div><div id="reportCategories" class="report-category-list"></div></article></div>
+        <div class="report-actions"><button class="secondary-btn" id="exportCsv">↓ Export transactions CSV</button></div>
+      </section>
+
+      <section class="page" id="page-categories">
+        <div class="section-intro"><div><h2>Categories</h2><p>Organize income and spending labels.</p></div><button class="primary-btn" id="addCategory">＋ Add category</button></div>
+        <div class="category-columns"><article class="panel"><div class="panel-heading"><h3>Income</h3></div><div id="incomeCategories" class="category-list"></div></article><article class="panel"><div class="panel-heading"><h3>Expenses</h3></div><div id="expenseCategories" class="category-list"></div></article></div>
+      </section>
+
+      <footer>Ledgerly Personal Finance <span>•</span> Data stored in your Google Sheets</footer>
+    </main>
+  </div>
+
+  <div class="modal-backdrop hidden" id="modalBackdrop"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><div class="modal-heading"><div><div class="eyebrow">LEDGERLY</div><h2 id="modalTitle">Add transaction</h2></div><button class="icon-btn" id="closeModal" aria-label="Close">×</button></div><form id="modalForm"><div id="modalFields" class="form-grid"></div><div class="modal-actions"><button type="button" class="secondary-btn" id="cancelModal">Cancel</button><button type="submit" class="primary-btn" id="saveModal">Save</button></div></form></section></div>
+  <div class="toast" id="toast"></div>
+  <script src="config.js"></script><script src="app.js"></script>
+</body>
+</html>
