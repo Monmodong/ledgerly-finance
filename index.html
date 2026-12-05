@@ -41,6 +41,7 @@
 
     <main class="main">
       <header class="topbar">
+        <button class="mobile-menu" id="mobileMenu" aria-label="Open navigation">☰</button>
         <div><div class="eyebrow" id="pageEyebrow">OVERVIEW</div><h1 id="pageTitle">Dashboard</h1></div>
         <div class="top-actions">
           <button class="sync-chip hidden" id="syncChip" type="button" data-state="busy"></button>
@@ -64,11 +65,11 @@
           <article class="panel chart-panel"><div class="panel-heading"><div><h3>Cash flow</h3><p>Income and expenses by day</p></div><span class="period-chip">This month</span></div><div class="chart-wrap"><canvas id="cashflowChart"></canvas></div></article>
           <article class="panel chart-panel"><div class="panel-heading"><div><h3>Spending breakdown</h3><p>Expenses by category</p></div></div><div class="donut-wrap"><canvas id="categoryChart"></canvas></div><div id="categoryLegend" class="legend-list"></div></article>
         </div>
-        <article class="panel"><div class="panel-heading"><div><h3>Recent transactions</h3><p>Your latest recorded activity</p></div><button class="text-btn" data-goto="transactions">View all →</button></div><div id="recentCards" class="tx-cards"></div><div class="table-wrap tx-table"><table><thead><tr><th>TRANSACTION</th><th>ACCOUNT</th><th>DATE</th><th>AMOUNT</th><th></th></tr></thead><tbody id="recentRows"></tbody></table></div></article>
+        <article class="panel"><div class="panel-heading"><div><h3>Recent transactions</h3><p>Your latest recorded activity</p></div><button class="text-btn" data-goto="transactions">View all →</button></div><div class="table-wrap"><table><thead><tr><th>TRANSACTION</th><th>ACCOUNT</th><th>DATE</th><th>AMOUNT</th><th></th></tr></thead><tbody id="recentRows"></tbody></table></div></article>
       </section>
 
       <section class="page" id="page-transactions">
-        <div class="toolbar"><div class="filters"><input id="transactionSearch" type="search" placeholder="Search description, notes…"><select id="typeFilter"><option value="">All types</option><option>Income</option><option>Expense</option></select><select id="accountFilter"><option value="">All accounts</option></select><select id="categoryFilter"><option value="">All categories</option></select><input id="transactionMonth" type="month"><button class="secondary-btn" id="clearFilters" type="button">Clear</button></div><button class="primary-btn" id="addTransaction" title="Add transaction (N)">＋ Add transaction</button></div>
+        <div class="toolbar"><div class="filters"><input id="transactionSearch" type="search" placeholder="Search description, notes…"><select id="typeFilter"><option value="">All types</option><option>Income</option><option>Expense</option></select><select id="accountFilter"><option value="">All accounts</option></select><select id="categoryFilter"><option value="">All categories</option></select><input id="transactionMonth" type="month"><button class="secondary-btn" id="clearFilters" type="button">Clear</button></div><button class="primary-btn" id="addTransaction">＋ Add transaction</button></div>
         <p class="swipe-hint">Tap an entry to edit · swipe left for Edit / Delete</p><p class="helper-note tx-count" id="transactionCount"></p>
         <article class="panel"><div id="transactionCards" class="tx-cards"></div><div class="table-wrap tx-table"><table><thead><tr><th>TRANSACTION</th><th>CATEGORY</th><th>ACCOUNT</th><th>DATE</th><th>AMOUNT</th><th>ACTIONS</th></tr></thead><tbody id="transactionRows"></tbody></table></div><div class="empty-state hidden" id="transactionEmpty">No transactions match your filters.</div></article>
       </section>
@@ -123,21 +124,7 @@
     <button class="bn-item" data-page="accounts"><span>▣</span>Accounts</button>
     <button class="bn-item" id="bnMore"><span>☰</span>More</button>
   </nav>
-  <div class="sheet-backdrop hidden" id="moreBackdrop">
-    <section class="sheet" id="moreSheet" role="dialog" aria-modal="true" aria-label="More">
-      <div class="sheet-handle" id="moreHandle"></div>
-      <div class="sheet-head"><strong>More</strong><span class="sheet-sync" id="moreSync"></span></div>
-      <div class="more-grid">
-        <button class="more-tile" data-page="budgets"><span>◫</span>Budgets</button>
-        <button class="more-tile" data-page="goals"><span>◎</span>Goals</button>
-        <button class="more-tile" data-page="recurring"><span>⟳</span>Recurring</button>
-        <button class="more-tile" data-page="reports"><span>▥</span>Reports</button>
-        <button class="more-tile" data-page="categories"><span>▤</span>Categories</button>
-        <button class="more-tile" id="moreSettings"><span>⚙</span>Settings</button>
-      </div>
-      <div class="more-actions"><button class="secondary-btn" id="moreTheme" type="button">☼ Switch theme</button><button class="secondary-btn" id="moreSyncBtn" type="button">↻ Sync now</button></div>
-    </section>
-  </div>
+  <div class="scrim hidden" id="scrim"></div>
   <div id="printArea"></div>
   <div class="toast" id="toast"></div>
   <script src="config.js"></script><script src="app.js"></script>
