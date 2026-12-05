@@ -28,12 +28,13 @@
         <button class="nav-item" data-page="transactions"><span>↕</span> Transactions</button>
         <button class="nav-item" data-page="accounts"><span>▣</span> Accounts</button>
         <button class="nav-item" data-page="budgets"><span>◫</span> Budgets</button>
+        <button class="nav-item" data-page="goals"><span>◎</span> Goals</button>
         <button class="nav-item" data-page="recurring"><span>⟳</span> Recurring</button>
         <button class="nav-item" data-page="reports"><span>▥</span> Reports</button>
         <button class="nav-item" data-page="categories"><span>▤</span> Categories</button>
       </nav>
       <div class="sidebar-bottom">
-        <div class="sync-card"><span class="sync-dot" id="syncDot"></span><div><strong id="syncText">Not connected</strong><small>Google Sheets</small></div></div>
+        <div class="sync-card"><span class="sync-dot" id="syncDot"></span><div><strong id="syncText">Not connected</strong><small id="syncSub">Google Sheets</small></div></div>
         <button class="nav-item" id="settingsBtn"><span>⚙</span> Settings</button>
       </div>
     </aside>
@@ -43,6 +44,7 @@
         <button class="mobile-menu" id="mobileMenu" aria-label="Open navigation">☰</button>
         <div><div class="eyebrow" id="pageEyebrow">OVERVIEW</div><h1 id="pageTitle">Dashboard</h1></div>
         <div class="top-actions">
+          <button class="sync-chip hidden" id="syncChip" type="button" data-state="busy"></button>
           <button class="icon-btn" id="themeToggle" title="Toggle theme">☼</button>
           <button class="secondary-btn" id="quickTransfer">⇄ <span>Transfer</span></button>
           <button class="primary-btn" id="quickAdd">＋ <span>Add transaction</span></button>
@@ -57,6 +59,7 @@
           <article class="summary-card"><div class="card-top"><span>Expenses</span><span class="card-icon expense-icon">↘</span></div><div class="metric expense-text" id="totalExpense">₱0.00</div><div class="metric-note">Selected month</div></article>
           <article class="summary-card"><div class="card-top"><span>Net cash flow</span><span class="card-icon">⌁</span></div><div class="metric" id="netFlow">₱0.00</div><div class="metric-note">Income minus expenses</div></article>
         </div>
+        <div id="cardReminders" class="alert-stack"></div>
         <article class="panel account-overview"><div class="panel-heading"><div><h3>Account balances</h3><p>Available balances and credit-card outstanding amounts</p></div><button class="text-btn" data-goto="accounts">Manage accounts →</button></div><div id="dashboardAccounts" class="account-mini-grid"></div></article>
         <div class="dashboard-grid">
           <article class="panel chart-panel"><div class="panel-heading"><div><h3>Cash flow</h3><p>Income and expenses by day</p></div><span class="period-chip">This month</span></div><div class="chart-wrap"><canvas id="cashflowChart"></canvas></div></article>
@@ -66,8 +69,9 @@
       </section>
 
       <section class="page" id="page-transactions">
-        <div class="toolbar"><div class="filters"><input id="transactionSearch" type="search" placeholder="Search transactions…"><select id="typeFilter"><option value="">All types</option><option>Income</option><option>Expense</option></select><input id="transactionMonth" type="month"></div><button class="primary-btn" id="addTransaction">＋ Add transaction</button></div>
-        <article class="panel"><div class="table-wrap"><table><thead><tr><th>TRANSACTION</th><th>CATEGORY</th><th>ACCOUNT</th><th>DATE</th><th>AMOUNT</th><th>ACTIONS</th></tr></thead><tbody id="transactionRows"></tbody></table></div><div class="empty-state hidden" id="transactionEmpty">No transactions match your filters.</div></article>
+        <div class="toolbar"><div class="filters"><input id="transactionSearch" type="search" placeholder="Search description, notes…"><select id="typeFilter"><option value="">All types</option><option>Income</option><option>Expense</option></select><select id="accountFilter"><option value="">All accounts</option></select><select id="categoryFilter"><option value="">All categories</option></select><input id="transactionMonth" type="month"><button class="secondary-btn" id="clearFilters" type="button">Clear</button></div><button class="primary-btn" id="addTransaction">＋ Add transaction</button></div>
+        <p class="swipe-hint">Tap an entry to edit · swipe left for Edit / Delete</p><p class="helper-note tx-count" id="transactionCount"></p>
+        <article class="panel"><div id="transactionCards" class="tx-cards"></div><div class="table-wrap tx-table"><table><thead><tr><th>TRANSACTION</th><th>CATEGORY</th><th>ACCOUNT</th><th>DATE</th><th>AMOUNT</th><th>ACTIONS</th></tr></thead><tbody id="transactionRows"></tbody></table></div><div class="empty-state hidden" id="transactionEmpty">No transactions match your filters.</div></article>
       </section>
 
       <section class="page" id="page-budgets">
@@ -76,8 +80,14 @@
         <div class="budget-grid" id="budgetList"></div>
       </section>
 
+      <section class="page" id="page-goals">
+        <div class="section-intro"><div><h2>Savings goals</h2><p>Track progress toward what you are saving for. Goals are for tracking only and do not change account balances.</p></div><button class="primary-btn" id="addGoal">＋ New goal</button></div>
+        <div class="goal-grid" id="goalList"></div>
+      </section>
+
       <section class="page" id="page-accounts">
         <div class="section-intro"><div><h2>Your accounts</h2><p>Set opening balances and track account-level activity.</p></div><button class="primary-btn" id="accountTransfer">⇄ Transfer funds</button></div>
+        <div id="cardRemindersAccounts" class="alert-stack"></div>
         <div id="accountGrid" class="account-grid"></div>
         <article class="panel"><div class="panel-heading"><div><h3>Recent transfers</h3><p>Internal movements between your accounts; excluded from income and expenses.</p></div></div><div class="table-wrap"><table><thead><tr><th>DATE</th><th>FROM</th><th>TO</th><th>DESCRIPTION</th><th>AMOUNT</th><th>ACTIONS</th></tr></thead><tbody id="transferRows"></tbody></table></div><div class="empty-state hidden" id="transferEmpty">No transfers recorded yet.</div></article>
         <article class="panel backup-panel"><div class="panel-heading"><div><h3>Backup & restore</h3><p>Download a complete copy of your Ledgerly data or restore from a backup JSON file.</p></div></div><div class="backup-actions"><button class="secondary-btn" id="backupExport">↓ Download backup</button><button class="secondary-btn" id="backupImportBtn">↑ Restore backup</button><input type="file" id="backupFile" accept="application/json,.json" hidden></div><p class="helper-note">Restore replaces the current transactions, categories, budgets, recurring schedules, transfers, and account settings. Export a backup first. Do not share backup files; they contain your financial records.</p></article>
@@ -89,10 +99,12 @@
       </section>
 
       <section class="page" id="page-reports">
-        <div class="welcome-row"><div><h2>Monthly reports</h2><p>Review trends and understand where money goes.</p></div><input type="month" id="reportMonth" class="month-input"></div>
-        <div class="summary-grid report-summary"><article class="summary-card"><div class="card-top">Income</div><div class="metric income-text" id="reportIncome">₱0.00</div></article><article class="summary-card"><div class="card-top">Expenses</div><div class="metric expense-text" id="reportExpense">₱0.00</div></article><article class="summary-card"><div class="card-top">Savings rate</div><div class="metric" id="savingsRate">0%</div></article></div>
-        <div class="dashboard-grid"><article class="panel chart-panel"><div class="panel-heading"><div><h3>Monthly trend</h3><p>Last six months</p></div></div><div class="chart-wrap"><canvas id="trendChart"></canvas></div></article><article class="panel chart-panel"><div class="panel-heading"><div><h3>Expense categories</h3><p>Selected month</p></div></div><div id="reportCategories" class="report-category-list"></div></article></div>
-        <div class="report-actions"><button class="secondary-btn" id="exportCsv">↓ Export transactions CSV</button></div>
+        <div class="welcome-row"><div><h2>Reports</h2><p>Review trends and compare with the previous period.</p></div><div class="report-controls"><select id="reportMode"><option value="month">Monthly</option><option value="year">Yearly</option></select><input type="month" id="reportMonth" class="month-input"><select id="reportYear" class="hidden"></select></div></div>
+        <div class="summary-grid report-summary"><article class="summary-card"><div class="card-top">Income</div><div class="metric income-text" id="reportIncome">₱0.00</div><div class="metric-note" id="reportIncomeDelta"></div></article><article class="summary-card"><div class="card-top">Expenses</div><div class="metric expense-text" id="reportExpense">₱0.00</div><div class="metric-note" id="reportExpenseDelta"></div></article><article class="summary-card"><div class="card-top">Savings rate</div><div class="metric" id="savingsRate">0%</div><div class="metric-note" id="savingsDelta"></div></article></div>
+        <div class="dashboard-grid"><article class="panel chart-panel"><div class="panel-heading"><div><h3 id="trendTitle">Monthly trend</h3><p id="trendSub">Last six months</p></div></div><div class="chart-wrap"><canvas id="trendChart"></canvas></div></article><article class="panel chart-panel"><div class="panel-heading"><div><h3>Expense categories</h3><p>Selected period, with change</p></div></div><div id="reportCategories" class="report-category-list"></div></article></div>
+        <article class="panel hidden" id="yearBreakdown"><div class="panel-heading"><div><h3>Monthly breakdown</h3><p>Income, expenses and net for each month</p></div></div><div class="table-wrap"><table><thead><tr><th>MONTH</th><th>INCOME</th><th>EXPENSES</th><th>NET</th></tr></thead><tbody id="yearTableBody"></tbody></table></div></article>
+        <div class="report-actions"><button class="secondary-btn" id="exportPdf">↓ Save report as PDF</button><button class="secondary-btn" id="exportCsv">↓ Export transactions CSV</button></div>
+        <p class="helper-note">For PDF, choose “Save as PDF” as the destination in the print window.</p>
       </section>
 
       <section class="page" id="page-categories">
@@ -105,6 +117,15 @@
   </div>
 
   <div class="modal-backdrop hidden" id="modalBackdrop"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><div class="modal-heading"><div><div class="eyebrow">LEDGERLY</div><h2 id="modalTitle">Add transaction</h2></div><button class="icon-btn" id="closeModal" aria-label="Close">×</button></div><form id="modalForm"><div id="modalFields" class="form-grid"></div><div class="modal-actions"><button type="button" class="secondary-btn" id="cancelModal">Cancel</button><button type="submit" class="primary-btn" id="saveModal">Save</button></div></form></section></div>
+  <nav class="bottom-nav" aria-label="Main">
+    <button class="bn-item active" data-page="dashboard"><span>▦</span>Home</button>
+    <button class="bn-item" data-page="transactions"><span>↕</span>Activity</button>
+    <button class="bn-add" id="bnAdd" aria-label="Add transaction">＋</button>
+    <button class="bn-item" data-page="accounts"><span>▣</span>Accounts</button>
+    <button class="bn-item" id="bnMore"><span>☰</span>More</button>
+  </nav>
+  <div class="scrim hidden" id="scrim"></div>
+  <div id="printArea"></div>
   <div class="toast" id="toast"></div>
   <script src="config.js"></script><script src="app.js"></script>
   <script>
