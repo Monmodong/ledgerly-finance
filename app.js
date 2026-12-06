@@ -273,7 +273,7 @@ function save(entity,record,msg="Saved."){mutate([{op:"save",entity,record}],msg
 function remove(entity,id){if(!confirm("Delete this record? This cannot be undone."))return;mutate([{op:"delete",entity,id}],"Record deleted.");}
 
 /* ---------- navigation ---------- */
-const TITLES={dashboard:["OVERVIEW","Dashboard"],transactions:["ACTIVITY","Transactions"],accounts:["ACCOUNTS","Accounts"],budgets:["PLANNING","Budgets"],bills:["PLANNING","Bills"],goals:["SAVING","Savings goals"],debts:["PAYOFF","Debts"],recurring:["AUTOMATION","Recurring transactions"],reports:["INSIGHTS","Reports"],categories:["SETUP","Categories"]};
+const TITLES={dashboard:["OVERVIEW","Dashboard"],transactions:["ACTIVITY","Transactions"],accounts:["ACCOUNTS","Accounts"],budgets:["PLANNING","Budgets"],bills:["PLANNING","Bills"],map:["INSIGHTS","Spending map"],goals:["SAVING","Savings goals"],debts:["PAYOFF","Debts"],recurring:["AUTOMATION","Recurring transactions"],reports:["INSIGHTS","Reports"],categories:["SETUP","Categories"]};
 const MAIN_PAGES=["dashboard","transactions","accounts"];
 function syncNav(){
   const name=state.page;
@@ -894,6 +894,57 @@ function logRecurringModal(r){
    });
   $("f_amount").focus();
 }
+/* ---------- spending map ---------- */
+let leafMap=null,leafLayer=null;
+const KIND_LABEL={"Credit Card":"Credit card","E-wallet":"E-wallet","Bank":"Bank","Cash":"Cash"};
+function accountKindOf(name){
+  const a=state.accounts.find(x=>x.name===name);
+  if(!a)return "Account";
+  if(isCard(a))return "Credit card";
+  return KIND_LABEL[a.kind]||a.kind||"Account";
+}
+function mapTx(){
+  const m=$("mapMonth")?.value||"",type=$("mapType")?.value||"Expense",acc=$("mapAccount")?.value||"";
+  return state.transactions.filter(t=>{
+    const la=Number(t.lat),ln=Number(t.lng);
+    if(t.lat===""||t.lat==null||t.lng===""||t.lng==null||!Number.isFinite(la)||!Number.isFinite(ln)||(!la&&!ln))return false;
+    if(type!=="All"&&t.type!==type)return false;
+    if(m&&String(t.date).slice(0,7)!==m)return false;
+    if(acc&&t.account!==acc)return false;
+    return true;
+  }).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+}
+function renderMap(){
+  const host=$("mapCanvas");if(!host)return;
+  const sel=$("mapAccount");
+  if(sel){const cur=sel.value;sel.innerHTML='<option value="">All accounts</option>'+accountNames().map(n=>`<option value="${esc(n)}">${esc(n)} · ${esc(accountKindOf(n))}</option>`).join("");sel.value=accountNames().includes(cur)?cur:"";}
+  const mm=$("mapMonth");if($("mapMonthShort"))$("mapMonthShort").textContent=mm&&mm.value?monthShort(mm.value):"All time";
+  const rows=mapTx(),total=rows.reduce((a,t)=>a+Number(t.amount||0),0);
+  $("mapCount").textContent=String(rows.length);$("mapTotal").textContent=money(total);
+  const places=new Set(rows.map(t=>Number(t.lat).toFixed(3)+","+Number(t.lng).toFixed(3)));$("mapPlaces").textContent=String(places.size);
+  const byKind=new Map();rows.forEach(t=>{const k=accountKindOf(t.account);byKind.set(k,(byKind.get(k)||0)+Number(t.amount||0));});
+  $("mapKinds").innerHTML=[...byKind].sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<span class="map-chip">${esc(k)} <strong>${money(v)}</strong></span>`).join("");
+  $("mapList").innerHTML=rows.map(t=>`<article class="map-row" data-map-tx="${esc(t.id)}"><div><strong>${esc(t.description||t.category)}</strong><span class="tx-sub">${esc(t.location||"Pinned location")} · ${fmtDate(t.date)}</span><span class="tx-sub">${esc(t.category)} · ${esc(t.account)} (${esc(accountKindOf(t.account))})</span></div><div class="amount ${String(t.type).toLowerCase()}">${money(t.amount)}</div></article>`).join("")||'<div class="empty-state">No transactions with a saved location match these filters. Add a transaction and tap “Use current location”.</div>';
+  if(state.page!=="map")return;
+  if(typeof L==="undefined"){host.innerHTML='<div class="empty-state">The map library could not load (you may be offline). Your located transactions are listed below.</div>';return;}
+  if(!leafMap||!host.classList.contains("leaflet-container")){
+    if(leafMap){try{leafMap.remove();}catch{}leafMap=null;}
+    host.innerHTML="";
+    leafMap=L.map(host,{zoomControl:true,attributionControl:true}).setView([12.88,121.77],5);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"&copy; OpenStreetMap contributors"}).addTo(leafMap);
+    leafLayer=L.layerGroup().addTo(leafMap);
+  }
+  leafLayer.clearLayers();
+  const pts=[];
+  rows.forEach(t=>{
+    const ll=[Number(t.lat),Number(t.lng)];pts.push(ll);
+    const color=t.type==="Income"?"#0e9f6e":"#e60012";
+    const mk=L.circleMarker(ll,{radius:9,color:"#fff",weight:2,fillColor:color,fillOpacity:.9}).addTo(leafLayer);
+    mk.bindPopup(`<strong>${esc(money(t.amount))}</strong> · ${esc(t.category)}<br>${esc(t.description||"")}<br>${esc(t.account)} (${esc(accountKindOf(t.account))})<br><small>${esc(fmtDate(t.date))}${t.location?" · "+esc(t.location):""}</small>`);
+    mk._txId=t.id;
+  });
+  setTimeout(()=>{leafMap.invalidateSize();if(pts.length)leafMap.fitBounds(pts,{padding:[40,40],maxZoom:16});},60);
+}
 /* ---------- bills (derived from Expense recurring schedules) ---------- */
 function billOccurrences(r,m){
   const start=m+"-01",[y,mo]=m.split("-").map(Number),end=m+"-"+pad(new Date(y,mo,0).getDate());
@@ -1249,7 +1300,7 @@ function runLaunchAction(){
 
 /* ---------- rendering ---------- */
 function renderAll(){
-  [renderDashboard,renderTransactions,renderAccounts,renderCardReminders,renderBudgets,renderBills,renderGoals,renderDebts,renderRecurring,renderCategories,renderReports].forEach(fn=>{try{fn();}catch(e){console.error(fn.name,e);}});
+  [renderDashboard,renderTransactions,renderAccounts,renderCardReminders,renderBudgets,renderBills,renderMap,renderGoals,renderDebts,renderRecurring,renderCategories,renderReports].forEach(fn=>{try{fn();}catch(e){console.error(fn.name,e);}});
 }
 
 /* ---------- swipe to edit/delete (mobile transaction list) ---------- */
@@ -1276,6 +1327,8 @@ function initSwipe(container){
 
 /* ---------- events ---------- */
 document.addEventListener("click",e=>{
+  const mr=e.target.closest(".map-row");
+  if(mr&&leafLayer){const id=mr.dataset.mapTx;leafLayer.eachLayer(l=>{if(l._txId===id){leafMap.setView(l.getLatLng(),Math.max(leafMap.getZoom(),15));l.openPopup();$("mapCanvas").scrollIntoView({behavior:"smooth",block:"center"});}});}
   const sc=e.target.closest(".swipe-content");
   if(sc&&!e.target.closest("button")){
     if(Date.now()-lastSwipe<350)return;
@@ -1320,6 +1373,7 @@ $("closeModal").onclick=$("cancelModal").onclick=closeModal;
 $("modalBackdrop").addEventListener("click",e=>{if(e.target===$("modalBackdrop"))closeModal();});
 $("dashMonth").value=monthNow();$("reportMonth").value=monthNow();const budgetMonthEl=$("budgetMonth");if(budgetMonthEl)budgetMonthEl.value=monthNow();
 $("dashMonth").onchange=renderDashboard;
+["mapMonth","mapType","mapAccount"].forEach(id=>{const el=$(id);if(el)el.addEventListener("input",renderMap);});
 const billsMonthEl=$("billsMonth");if(billsMonthEl){billsMonthEl.value=monthNow();billsMonthEl.addEventListener("change",renderBills);}
 if(budgetMonthEl)budgetMonthEl.addEventListener("change",()=>{renderBudgets();renderCategories();});
 ["reportMode","reportMonth","reportYear"].forEach(id=>$(id).addEventListener("change",renderReports));
