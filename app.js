@@ -90,6 +90,7 @@ function parseLooseDate(v){
   if(/^\d{4,6}(?:\.\d+)?$/.test(s)){const n=Number(s);if(n>20000&&n<90000){const d=new Date(Date.UTC(1899,11,30)+n*86400000);return isNaN(d)?null:d;}} // Sheets serial as string
   if(/^\d{8}$/.test(s)){const d=new Date(Number(s.slice(0,4)),Number(s.slice(4,6))-1,Number(s.slice(6,8)));return isNaN(d)?null:d;} // YYYYMMDD
   const clean=s.replace(/(\d)(st|nd|rd|th)\b/gi,"$1").replace(/\u00a0/g," ").replace(/^'+/, "").replace(/\s*\/\s*/g,"/");
+  if(/^\d{4}-\d{2}-\d{2}T.*(Z|[+-]\d{2}:?\d{2})$/.test(clean)){const z=new Date(clean);if(!isNaN(z))return z;}
   let m=clean.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T\s].*)?$/);
   if(m){const d=new Date(Number(m[1]),Number(m[2])-1,Number(m[3]));return isNaN(d)?null:d;}
   m=clean.match(/^(\d{1,2})[\/.](\d{1,2})[\/.](\d{4})(?:[,\s].*)?$/);
@@ -101,6 +102,7 @@ function parseLooseDate(v){
   const d=new Date(clean);return isNaN(d)?null:d;
 }
 function toYmd(v){
+  if(typeof v==="string"&&/^\d{4}-\d{2}-\d{2}T.*(Z|[+-]\d{2}:?\d{2})$/.test(v.trim())){const d=new Date(v.trim());if(!isNaN(d))return ymd(d);} // timestamp with zone -> local calendar day
   if(v instanceof Date&&!isNaN(v))return ymd(v);
   if(typeof v==="number"){const d=parseLooseDate(v);return d?ymd(d):"";}
   const s=String(v??"").trim();
