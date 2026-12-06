@@ -1,4 +1,4 @@
 // Paste your deployed Google Apps Script Web App URL here.
 window.FINANCE_CONFIG = {
-  apiUrl: "https://script.google.com/macros/s/AKfycbyg6RdKP_aqy8NrQV0MA8jb3kTumuwBmfL4MoDuzHGbN8-9AxvXjFJfczTribKgCs_C/exec"
+  apiUrl: "https://script.google.com/macros/s/AKfycbyRmudZ5hlJDVKyQ3R1-_LyPAsxlTAk3lOxlDjWerD8op_wtwaA5aFuzhzDnlxmCQG5/exec"
 };
