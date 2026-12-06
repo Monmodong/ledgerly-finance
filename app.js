@@ -3,7 +3,7 @@
 const $ = id => document.getElementById(id);
 
 /* ---------- constants & storage ---------- */
-const APP_VERSION="v12";
+const APP_VERSION="v13";
 const EXPECTED_BACKEND="v6";
 const LS = {theme:"ledgerly-theme-v2",alerts:"ledgerly-budget-alerts",cache:"ledgerly-cache-v2",outbox:"ledgerly-outbox-v1",failed:"ledgerly-failed-v1",lastSync:"ledgerly-last-sync",cardRem:"ledgerly-card-reminder",lastAcc:"ledgerly-last-account",accColors:"ledgerly-account-colors-v1"};
 const ENTITY_KEY = {transaction:"transactions",category:"categories",budget:"budgets",recurring:"recurring",account:"accounts",transfer:"transfers",goal:"goals",debt:"debts"};
@@ -153,6 +153,9 @@ function normalizeRecord(entity,record){
 }
 function monthLabel(m){return new Date(m+"-01T00:00:00").toLocaleDateString("en-PH",{month:"long",year:"numeric"});}
 function addMonths(m,delta){const [y,mo]=m.split("-").map(Number);const d=new Date(y,mo-1+delta,1);return d.getFullYear()+"-"+pad(d.getMonth()+1);}
+function addDaysYmd(dateStr,delta){const d=new Date(dateStr+"T00:00:00");if(isNaN(d))return "";d.setDate(d.getDate()+delta);return ymd(d);}
+function monthEndYmd(m=monthNow()){const [y,mo]=m.split("-").map(Number);return m+"-"+pad(new Date(y,mo,0).getDate());}
+function daysUntilDate(dateStr){const d=new Date(dateStr+"T00:00:00");return isNaN(d)?0:Math.round((d-startOfToday())/864e5);}
 const monthTx = m => state.transactions.filter(t => String(t.date).slice(0,7)===m);
 const yearTx = y => state.transactions.filter(t => String(t.date).slice(0,4)===String(y));
 const sum = (rows,type) => rows.filter(t=>t.type===type).reduce((a,t)=>a+Number(t.amount||0),0);
@@ -323,6 +326,13 @@ function totalBalance(){
   if(!state.accounts.length) return state.transactions.reduce((a,t)=>a+(t.type==="Income"?1:-1)*Number(t.amount||0),0);
   return state.accounts.reduce((a,acc)=>a+(isCard(acc)?-1:1)*accountBalance(acc),0);
 }
+function liquidBalance(){
+  if(!state.accounts.length) return round2(totalBalance());
+  return round2(state.accounts.filter(a=>!isCard(a)).reduce((a,acc)=>a+accountBalance(acc),0));
+}
+function cardOutstanding(){
+  return round2(state.accounts.filter(a=>isCard(a)).reduce((a,acc)=>a+Math.max(0,accountBalance(acc)),0));
+}
 function renderAccounts(){
   $("accountGrid").innerHTML=state.accounts.map(a=>{const bal=accountBalance(a),card=isCard(a),color=accountColor(a);
     const due=card&&Number(a.dueDay)>0?` · due day ${Number(a.dueDay)}`:"";
@@ -451,6 +461,27 @@ function upcomingDebtMinimums(m){
   });
   return {total,count};
 }
+function debtDueBetween(from,through){
+  const out=[];
+  if(!from||!through||from>through)return out;
+  const startMonth=from.slice(0,7),endMonth=through.slice(0,7);
+  state.debts.forEach(d=>{
+    const balance=Number(d.balance)||0,min=Number(d.minimumPayment)||0,dueDay=Number(d.dueDay);
+    if(balance<=0||min<=0||!(dueDay>=1&&dueDay<=31))return;
+    let m=startMonth,guard=0;
+    while(m<=endMonth&&guard++<12){
+      const [y,mo]=m.split("-").map(Number),last=new Date(y,mo,0).getDate(),dueDate=m+"-"+pad(Math.min(dueDay,last));
+      const paid=String(d.lastPaymentDate||"").slice(0,7)===m?Number(d.lastPaymentAmount||0):0;
+      const remaining=Math.max(0,Math.min(min-paid,balance));
+      if(remaining>0){
+        if(dueDate>=from&&dueDate<=through)out.push({date:dueDate,amount:remaining,name:d.name,type:"Debt",overdue:false});
+        else if(dueDate<from&&m===startMonth)out.push({date:from,dueDate,amount:remaining,name:d.name,type:"Debt",overdue:true});
+      }
+      m=addMonths(m,1);
+    }
+  });
+  return out.sort((a,b)=>a.date.localeCompare(b.date)||a.name.localeCompare(b.name));
+}
 function renderDebts(){
   if(!$("debtList"))return;
   const stats=debtStats();
@@ -523,14 +554,46 @@ function debtPaymentModal(d){
   cb.onchange=sync;sync();$("f_amount").focus();
 }
 
+function cashPlanSnapshot(){
+  const now=today(),tomorrow=addDaysYmd(now,1),cash=liquidBalance(),cards=cardOutstanding();
+  const incomeSchedules=activeRecurring("Income"),payday=upcomingSalary(45),horizon=payday?payday.date:monthEndYmd();
+  const bills=recurringDueBetween("Expense",tomorrow,horizon),debts=debtDueBetween(now,horizon);
+  const obligations=[...bills,...debts].sort((a,b)=>a.date.localeCompare(b.date)||String(a.name).localeCompare(String(b.name)));
+  const billsTotal=round2(bills.reduce((a,b)=>a+b.amount,0)),debtTotal=round2(debts.reduce((a,b)=>a+b.amount,0)),totalDue=round2(billsTotal+debtTotal);
+  const dueBefore=payday?round2(obligations.filter(o=>o.date<payday.date).reduce((a,o)=>a+o.amount,0)):0;
+  const salary=payday?payday.amount:0,beforeGap=round2(cash-dueBefore),afterGap=payday?round2(cash+salary-totalDue):0;
+  let status="covered",tone="good",label="Covered until payday",note="";
+  if(payday&&beforeGap<0){
+    status="short";tone="critical";label="Short before payday";
+    note=`Cash is <strong>${money(-beforeGap)}</strong> short of the <strong>${money(dueBefore)}</strong> due before your ${fmtDate(payday.date)} payday.`;
+  }else if(payday&&afterGap<0){
+    status="short";tone="critical";label="Short even with payday";
+    note=`Even with <strong>${money(salary)}</strong> arriving ${fmtDate(payday.date)}, bills and debt through payday exceed cash by <strong>${money(-afterGap)}</strong>.`;
+  }else if(payday){
+    if(totalDue)note=`Cash covers <strong>${money(dueBefore)}</strong> due before payday; <strong>${money(cash+salary-totalDue)}</strong> projected after obligations through ${fmtDate(payday.date)}.`;
+    else{tone="neutral";label="No bills due before payday";note=`No bills or debt minimums due before ${fmtDate(payday.date)}.`;}
+  }else if(!incomeSchedules.length){
+    tone=totalDue?"warn":"neutral";label="No salary schedule";
+    note=totalDue?`<strong>${money(totalDue)}</strong> is due this month, but no salary schedule is set.`:`No salary schedule is set, so Ledgerly cannot forecast payday.`;
+  }else{
+    tone=totalDue>cash?"warn":"neutral";label="No payday in 45 days";
+    note=`No payday within 45 days; showing obligations through ${fmtDate(horizon)}.`;
+  }
+  return {cash,cards,payday,hasIncomeSchedule:incomeSchedules.length>0,bills,debts,obligations,billsTotal,debtTotal,totalDue,dueBefore,beforeGap,afterGap,status,tone,label,note,nextBill:bills[0]||null,nextDebt:debts[0]||null,nextDue:obligations[0]||null,usingFallback:!state.accounts.length};
+}
+function cashPlanHtml(p){
+  const days=p.payday?daysUntilDate(p.payday.date):0;
+  const paySmall=p.payday?`${fmtDate(p.payday.date)} · ${days} day${days===1?"":"s"}`:p.hasIncomeSchedule?"Next date over 45 days out":"Add recurring income";
+  const billsSmall=p.bills.length?`${p.bills.length} upcoming · next ${fmtDate(p.nextBill.date)}`:"No upcoming bills";
+  const debtSmall=p.nextDebt?`${esc(p.nextDebt.name)} · ${p.nextDebt.overdue?"overdue":"due"} ${fmtDate(p.nextDebt.overdue?p.nextDebt.dueDate:p.nextDebt.date)}`:p.debts.length?`${p.debts.length} due`:"No debt minimums due";
+  const cashSmall=p.usingFallback?"Net transaction estimate":p.cards?`${money(p.cards)} card outstanding`:"Cash, bank, and e-wallet";
+  return `<div class="insight-plan"><div class="insight-plan-head"><span>CASH PLAN</span><span class="plan-status ${p.tone}">${esc(p.label)}</span></div><div class="insight-plan-grid"><div><span>Cash on hand</span><strong>${money(p.cash)}</strong><small>${cashSmall}</small></div><div><span>Bills due</span><strong>${money(p.billsTotal)}</strong><small>${billsSmall}</small></div><div><span>Debt due</span><strong>${money(p.debtTotal)}</strong><small>${debtSmall}</small></div><div><span>Next payday</span><strong>${p.payday?money(p.payday.amount):p.hasIncomeSchedule?"Over 45 days":"Not scheduled"}</strong><small>${paySmall}</small></div></div><p class="insight-plan-note ${p.tone}">${p.note}</p></div>`;
+}
+
 /* ---------- dashboard & transactions ---------- */
 function moneyInsight(rows,m){
   const inc=sum(rows,"Income"),exp=sum(rows,"Expense"),net=inc-exp;
-  const budgets=effectiveBudgets(m);
-  const spentMap=new Map();
-  rows.filter(t=>t.type==="Expense").forEach(t=>spentMap.set(t.category,(spentMap.get(t.category)||0)+Number(t.amount||0)));
-  const budgetItems=budgets.map(b=>{const limit=Number(b.limit)||0,spent=spentMap.get(b.category)||0;return {...b,limit,spent,pct:limit?spent/limit*100:0};});
-  const totalBudget=budgetItems.reduce((a,b)=>a+b.limit,0);
+  const snap=budgetSnapshot(m),budgetItems=snap.items,totalBudget=snap.totalLimit;
   const over=budgetItems.filter(b=>b.pct>100).sort((a,b)=>b.pct-a.pct);
   const near=budgetItems.filter(b=>b.pct>=80&&b.pct<=100).sort((a,b)=>b.pct-a.pct);
   const debt=debtStats();
@@ -538,7 +601,9 @@ function moneyInsight(rows,m){
   const now=monthNow(),daysInMonth=new Date(Number(m.slice(0,4)),Number(m.slice(5,7)),0).getDate(),daysElapsed=m===now?Number(today().slice(8,10)):daysInMonth;
   const rate=inc>0?net/inc*100:0;
   const topExp=[...catTotals(rows)].filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1])[0];
-  if(!rows.length&&!budgets.length&&!debt.open.length)return `<p class="insight-empty">No activity recorded for <strong>${esc(monthLabel(m))}</strong> yet. Add income or expenses and a short money-flow summary will appear here.</p>`;
+  const current=m===now,plan=current?cashPlanSnapshot():null;
+  const planUseful=!!(plan&&(plan.cash||plan.obligations.length||state.accounts.length||state.recurring.length||state.transactions.length));
+  if(!rows.length&&!budgetItems.length&&!debt.open.length&&!planUseful)return `<p class="insight-empty">No activity recorded for <strong>${esc(monthLabel(m))}</strong> yet. Add income or expenses and a short money-flow summary will appear here.</p>`;
   const tiles=[];
   if(inc||exp){
     tiles.push({kicker:"CASH FLOW",tone:net>=0?"good":"warn",title:inc>0?`${rate.toFixed(0)}% savings rate`:"No income logged",detail:inc>0?(net>=0?`Kept ${money(net)} from ${money(inc)} income.`:`Spent ${money(-net)} more than income.`):`${money(exp)} spent with no income recorded.`});
@@ -560,7 +625,7 @@ function moneyInsight(rows,m){
   }else if(totalBudget){
     tiles.push({kicker:"SPENDING PACE",tone:"good",title:"No spending yet",detail:`${money(totalBudget)} of budget available this month.`});
   }
-  if(budgets.length){
+  if(budgetItems.length){
     tiles.push({kicker:"BUDGETS",tone:over.length?"critical":near.length?"warn":"good",title:over.length?`${over.length} budget${over.length===1?"":"s"} over limit`:near.length?`${near.length} budget${near.length===1?"":"s"} near limit`:"All budgets on track",detail:over.length?`${over.slice(0,2).map(b=>`${esc(b.category)} at ${Math.round(b.pct)}%`).join(" · ")}${over.length>2?" · …":""}`:near.length?`${near.slice(0,2).map(b=>`${esc(b.category)} at ${Math.round(b.pct)}%`).join(" · ")}`:`${money(Math.max(0,totalBudget-exp))} unspent against the plan.`});
   }else{
     tiles.push({kicker:"BUDGETS",tone:"neutral",title:"No budget plan",detail:"Set category limits to make safe-to-spend more useful."});
@@ -596,10 +661,35 @@ function moneyInsight(rows,m){
   else if(near.length)tip="A few budgets are close to their limit, so slow down in those categories.";
   else if(inc>0&&rate<10)tip="Aim to keep at least 10% of income before increasing discretionary spending.";
   else if(debt.open.length&&debt.apr>=20)tip="Prioritize the highest-interest debt while keeping minimums current.";
-  else if(!budgets.length)tip="Set category budgets to turn this month's activity into a usable spending plan.";
-  bits.push(`<strong>Next step:</strong> ${tip}`);
+  else if(!budgetItems.length)tip="Set category budgets to turn this month's activity into a usable spending plan.";
+  const tips=[];
+  if(current&&plan){
+    if(plan.status==="short"&&plan.payday)tips.push(`Cover the gap before ${fmtDate(plan.payday.date)} by moving money from savings, delaying a nonessential purchase, or asking about a due-date change.`);
+    else if(!plan.hasIncomeSchedule)tips.push("Add your salary as an active recurring income entry with the next pay date so Ledgerly can forecast payday timing.");
+    else if(!plan.payday)tips.push("Update the next date on your recurring salary so the cash plan can find your payday.");
+    if(plan.nextDebt&&tips.length<3&&daysUntilDate(plan.nextDebt.date)<=14){
+      const days=daysUntilDate(plan.nextDebt.date),when=plan.nextDebt.overdue?"is overdue":days===0?"is due today":`is due in ${days} day${days===1?"":"s"}`;
+      tips.push(`Set aside <strong>${money(plan.nextDebt.amount)}</strong> for <strong>${esc(plan.nextDebt.name)}</strong>; the minimum ${when}.`);
+    }
+    if(snap.hasBudget&&tips.length<3){
+      if(snap.over)tips.push(`Spending plus reserved bills and debt is <strong>${money(-snap.safe)}</strong> over budget; trim the categories marked over plan.`);
+      else if(snap.safe>0)tips.push(`After this month's bills and debt, your budget leaves <strong>${money(snap.safe)}</strong>${snap.daysLeft?` (~${money(snap.daily)}/day for ${snap.daysLeft} day${snap.daysLeft===1?"":"s"})`:""}.`);
+    }else if(!snap.hasBudget&&tips.length<3){
+      tips.push("Set category budgets so Ledgerly can turn this cash plan into a daily spending limit.");
+    }
+    if(plan.nextBill&&tips.length<3){
+      const days=daysUntilDate(plan.nextBill.date);
+      if(days<=7)tips.push(`Your next bill, <strong>${esc(plan.nextBill.name)}</strong> (${money(plan.nextBill.amount)}), is due ${days===0?"today":`in ${days} day${days===1?"":"s"}`}.`);
+    }
+    if(debt.open.length&&debt.apr>=20&&tips.length<3)tips.push("Prioritize the highest-interest debt while keeping every minimum current.");
+    if(inc>0&&rate<10&&tips.length<3)tips.push("Aim to keep at least 10% of income before increasing discretionary spending.");
+    if(!tips.length)tips.push("Keep logging bills, salary, and debt due dates so this plan stays accurate.");
+  }
+  if(!current||!tips.length)bits.push(`<strong>Next step:</strong> ${tip}`);
   const grid=tiles.slice(0,4).map(t=>`<div class="insight-tile ${t.tone}"><span class="insight-kicker">${t.kicker}</span><strong>${t.title}</strong><small>${t.detail}</small></div>`).join("");
-  return `<div class="insight-grid">${grid}</div><p class="insight-summary">${bits.join(" ")}</p>`;
+  const planHtml=current&&plan?cashPlanHtml(plan):"";
+  const tipsHtml=tips.length?`<div class="insight-tips-head">MONEY TIPS</div><ul class="insight-tips">${tips.map(t=>`<li>${t}</li>`).join("")}</ul>`:"";
+  return `${planHtml}<div class="insight-grid">${grid}</div><p class="insight-summary">${bits.join(" ")}</p>${tipsHtml}`;
 }
 function renderDashboard(){
   const m=$("dashMonth").value||monthNow();$("dashMonth").value=m;syncMonthLabels();const rows=monthTx(m),inc=sum(rows,"Income"),exp=sum(rows,"Expense");
@@ -626,6 +716,40 @@ function addRecurringInterval(dateStr,freq){
   else return "";
   return ymd(d);
 }
+function activeRecurring(type){
+  return state.recurring.filter(r=>{
+    const active=r.active===true||String(r.active).toLowerCase()==="true";
+    return active&&r.type===type&&r.nextDate&&r.frequency;
+  });
+}
+function recurringOccurrences(r,from,through){
+  const out=[];
+  if(!r||!from||!through||from>through)return out;
+  let d=toYmd(r.nextDate),guard=0;
+  if(!d)return out;
+  while(d&&d<from&&guard++<400){d=addRecurringInterval(d,r.frequency);if(!d)return out;}
+  while(d&&d<=through&&guard++<600){
+    out.push({date:d,amount:Number(r.amount)||0,name:r.description||r.category||r.type,type:r.type,schedule:r});
+    d=addRecurringInterval(d,r.frequency);
+  }
+  return out;
+}
+function recurringDueBetween(type,from,through,schedules){
+  const list=schedules||activeRecurring(type),out=[];
+  list.forEach(r=>out.push(...recurringOccurrences(r,from,through)));
+  return out.sort((a,b)=>a.date.localeCompare(b.date)||a.name.localeCompare(b.name));
+}
+function upcomingSalary(maxDays=45){
+  const active=activeRecurring("Income");
+  if(!active.length)return null;
+  const salary=active.filter(r=>/salary|payroll|sweldo|wage|payday/i.test((r.category||"")+" "+(r.description||"")));
+  const from=addDaysYmd(today(),1),through=addDaysYmd(today(),maxDays);
+  let items=salary.length?recurringDueBetween("Income",from,through,salary):[],salaryLike=salary.length>0;
+  if(!items.length){items=recurringDueBetween("Income",from,through,active);salaryLike=false;}
+  if(!items.length)return null;
+  const date=items[0].date,same=items.filter(x=>x.date===date);
+  return {date,amount:round2(same.reduce((a,x)=>a+x.amount,0)),items:same,salaryLike,names:[...new Set(same.map(x=>x.name))].join(", ")};
+}
 function upcomingBills(m){
   if(m<monthNow())return {total:0,count:0};
   const [y,mo]=m.split("-").map(Number),start=m+"-01",end=m+"-"+pad(new Date(y,mo,0).getDate()),cutoff=m===monthNow()?today():"";
@@ -643,8 +767,8 @@ function upcomingBills(m){
   });
   return {total,count};
 }
-function renderDashboardBudget(rows,m){
-  const expenses=rows.filter(t=>t.type==="Expense"),budgets=effectiveBudgets(m);
+function budgetSnapshot(m){
+  const expenses=monthTx(m).filter(t=>t.type==="Expense"),budgets=effectiveBudgets(m);
   const spentMap=new Map();
   expenses.forEach(t=>spentMap.set(t.category,(spentMap.get(t.category)||0)+Number(t.amount||0)));
   const items=budgets.map(b=>{const spent=spentMap.get(b.category)||0,limit=Number(b.limit)||0;return {...b,spent,limit,pct:limit?spent/limit*100:0};});
@@ -656,6 +780,11 @@ function renderDashboardBudget(rows,m){
   else if(m>now)daysLeft=lastDay;
   const daily=daysLeft>0&&safe>0?safe/daysLeft:0;
   const hasBudget=totalLimit>0,over=safe<0;
+  const usedPct=hasBudget?Math.min(100,(totalSpent+reserved)/totalLimit*100):0;
+  return {expenses,budgets,items,totalLimit,totalSpent,bills,debtDue,reserved,reservedCount,safe,lastDay,now,daysLeft,daily,hasBudget,over,usedPct};
+}
+function renderDashboardBudget(rows,m){
+  const {items,totalLimit,totalSpent,reserved,reservedCount,safe,now,daysLeft,daily,hasBudget,over,usedPct}=budgetSnapshot(m);
   const badge=$("safeBadge"),amount=$("safeAmount"),progress=$("safeProgress"),bar=progress.parentElement;
   $("safeTitle").textContent=hasBudget?(m<now?"Month result":m>now?"Projected safe to spend":"Safe to spend"):"Safe to spend";
   $("safeSub").textContent=hasBudget?(m<now?"How the month finished against budget.":m>now?`What remains after scheduled bills and debt minimums in ${monthLabel(m)}.`:"Budget left after spending, bills still due, and debt minimums."):"Set budgets to calculate how much is safe to spend.";
@@ -668,7 +797,6 @@ function renderDashboardBudget(rows,m){
   amount.classList.toggle("negative",hasBudget&&over);
   badge.textContent=hasBudget?(over?"Over plan":"On track"):"No budgets";
   badge.className="safe-badge"+(hasBudget?(over?" over":" ok"):"");
-  const usedPct=hasBudget?Math.min(100,(totalSpent+reserved)/totalLimit*100):0;
   progress.style.width=usedPct+"%";
   bar.classList.toggle("over",hasBudget&&(totalSpent+reserved)>totalLimit);
   const sorted=[...items].sort((a,b)=>b.pct-a.pct||String(a.category).localeCompare(String(b.category))),top=sorted.slice(0,5);
