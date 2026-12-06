@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=12">
+  <link rel="stylesheet" href="styles.css?v=13">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 </head>
 <body>
@@ -81,7 +81,7 @@
             <div id="dashboardBudgetList" class="dashboard-budget-list"></div>
           </article>
         </div>
-        <article class="panel insight-card"><div class="panel-heading"><div><h3>AI money insight</h3><p>How your money moved this month</p></div><span class="insight-badge">AI</span></div><div class="insight-text" id="insightText"></div></article>
+        <article class="panel insight-card"><div class="panel-heading"><div><h3>AI money insight</h3><p>Cash, bills, debt, and payday guidance</p></div><span class="insight-badge">AI</span></div><div class="insight-text" id="insightText"></div></article>
         <article class="panel account-overview"><div class="panel-heading"><div><h3>Account balances</h3><p>Available balances and credit-card outstanding amounts</p></div><button class="text-btn" data-goto="accounts">Manage accounts →</button></div><div id="dashboardAccounts" class="account-mini-grid"></div></article>
         <div class="dashboard-grid">
           <article class="panel chart-panel"><div class="panel-heading"><div><h3>Cash flow</h3><p>Income and expenses by day</p></div><span class="period-chip">This month</span></div><div class="chart-wrap"><canvas id="cashflowChart"></canvas></div></article>
@@ -182,7 +182,7 @@
   <div class="scrim hidden" id="scrim"></div>
   <div id="printArea"></div>
   <div class="toast" id="toast"></div>
-  <script src="config.js"></script><script src="app.js?v=12"></script>
+  <script src="config.js"></script><script src="app.js?v=13"></script>
   <script>
     if ("serviceWorker" in navigator) {
       let refreshing = false;
@@ -192,7 +192,7 @@
         window.location.reload();
       });
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("sw.js?v=12", {updateViaCache: "none"}).then(reg => reg.update()).catch(console.error);
+        navigator.serviceWorker.register("sw.js?v=13", {updateViaCache: "none"}).then(reg => reg.update()).catch(console.error);
       });
     }
   </script>
