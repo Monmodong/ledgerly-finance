@@ -337,3 +337,26 @@ body.sheet-open{overflow:hidden}
 .insight-tips strong{font-weight:700}
 @media(max-width:760px){.insight-plan-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:390px){.insight-plan-grid{grid-template-columns:1fr}}
+/* ---- v14: bills, posting pills, debt note ---- */
+.safe-debt-note{color:var(--muted);font-size:11px;line-height:1.6;margin:8px 0 0;padding-top:8px;border-top:1px dashed var(--line)}
+.post-pill{display:inline-block;padding:3px 7px;border-radius:4px;font-size:10px;font-weight:700;background:var(--surface-2);color:var(--muted)}
+.post-pill.auto{color:var(--green)}
+.bill-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.bill-summary .metric.negative{color:var(--red)}.bill-summary .metric.positive{color:var(--green)}
+.bill-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.bill-card{background:var(--surface);border:1px solid var(--line);border-radius:7px;padding:16px;min-width:0}
+.bill-card.overdue{border-color:#ff3949}
+.bill-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.bill-head strong{font-weight:700;display:block;overflow-wrap:anywhere}
+.bill-status{font-size:10px;font-weight:700;padding:3px 8px;border-radius:4px;background:var(--surface-2);color:var(--muted);white-space:nowrap}
+.bill-status.paid{color:var(--green)}.bill-status.overdue{color:#ff3949}.bill-status.partial{color:#e6a84a}
+.bill-nums{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 10px}
+.bill-nums span{display:block;color:var(--muted);font-size:9px;text-transform:uppercase;letter-spacing:.04em;margin-bottom:3px}
+.bill-nums strong{font-size:15px;overflow-wrap:anywhere}
+.bill-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:9px;font-size:11px;color:var(--muted)}
+.bill-var.over{color:#ff3949}.bill-var.under{color:var(--green)}
+.bill-actions{margin-top:12px;justify-content:flex-end;flex-wrap:wrap}
+.small-action.primary{background:#e60012;color:#fff}
+@media(max-width:1100px){.bill-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.bill-grid{grid-template-columns:minmax(0,1fr)}.bill-summary{gap:8px}}
+@media(max-width:390px){.bill-nums strong{font-size:14px}}

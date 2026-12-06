@@ -3,8 +3,8 @@
 const $ = id => document.getElementById(id);
 
 /* ---------- constants & storage ---------- */
-const APP_VERSION="v13";
-const EXPECTED_BACKEND="v6";
+const APP_VERSION="v14";
+const EXPECTED_BACKEND="v7";
 const LS = {theme:"ledgerly-theme-v2",alerts:"ledgerly-budget-alerts",cache:"ledgerly-cache-v2",outbox:"ledgerly-outbox-v1",failed:"ledgerly-failed-v1",lastSync:"ledgerly-last-sync",cardRem:"ledgerly-card-reminder",lastAcc:"ledgerly-last-account",accColors:"ledgerly-account-colors-v1"};
 const ENTITY_KEY = {transaction:"transactions",category:"categories",budget:"budgets",recurring:"recurring",account:"accounts",transfer:"transfers",goal:"goals",debt:"debts"};
 const DATA_KEYS = Object.values(ENTITY_KEY);
@@ -116,10 +116,11 @@ function fmtDate(d){
 }
 function monthShort(m){return m?new Date(m+"-01T00:00:00").toLocaleDateString("en-PH",{month:"short",year:"numeric"}):"Month";}
 function syncMonthLabels(){
-  const dash=$("dashMonth"),rep=$("reportMonth"),tx=$("transactionMonth"),bud=$("budgetMonth");
+  const dash=$("dashMonth"),rep=$("reportMonth"),tx=$("transactionMonth"),bud=$("budgetMonth"),bil=$("billsMonth");
   if($("dashMonthShort"))$("dashMonthShort").textContent=monthShort(dash.value||monthNow());
   if($("reportMonthShort"))$("reportMonthShort").textContent=monthShort(rep.value||monthNow());
   if($("transactionMonthShort"))$("transactionMonthShort").textContent=tx.value?monthShort(tx.value):"Month";
+  if($("billsMonthShort")&&bil)$("billsMonthShort").textContent=monthShort(bil.value||monthNow());
   if($("budgetMonthShort")&&bud)$("budgetMonthShort").textContent=monthShort(bud.value||monthNow());
 }
 const DATE_FIELDS={transactions:["date"],transfers:["date"],recurring:["startDate","nextDate"],goals:["deadline"],debts:["startDate","lastPaymentDate"]};
@@ -253,7 +254,7 @@ async function sync({silent=false}={}){
     if(f.busy) return;
     if(!f.ok){ if(f.error&&!f.network&&!silent) toast(f.error.message); return; }
     await api("processRecurring");
-    const d=await api("getAll");state.backendVersion=typeof d._version==="string"?d._version:"";state.backendChecked=true;if(state.backendVersion!==EXPECTED_BACKEND&&!state.backendWarned){state.backendWarned=true;toast(`Backend ${state.backendVersion||"is outdated"}. Update Code.gs to v6 for locations and debts.`);}
+    const d=await api("getAll");state.backendVersion=typeof d._version==="string"?d._version:"";state.backendChecked=true;if(state.backendVersion!==EXPECTED_BACKEND&&!state.backendWarned){state.backendWarned=true;toast(`Backend ${state.backendVersion||"is outdated"}. Update Code.gs to v7 for bills and auto/manual posting, then run setupSpreadsheet().`);}
     const merged={};DATA_KEYS.forEach(k=>merged[k]=Array.isArray(d[k])?d[k]:[]);
     outbox.forEach(op=>applyOp(merged,op));        // keep anything queued while we were fetching
     normalizeDates(merged);
@@ -272,7 +273,7 @@ function save(entity,record,msg="Saved."){mutate([{op:"save",entity,record}],msg
 function remove(entity,id){if(!confirm("Delete this record? This cannot be undone."))return;mutate([{op:"delete",entity,id}],"Record deleted.");}
 
 /* ---------- navigation ---------- */
-const TITLES={dashboard:["OVERVIEW","Dashboard"],transactions:["ACTIVITY","Transactions"],accounts:["ACCOUNTS","Accounts"],budgets:["PLANNING","Budgets"],goals:["SAVING","Savings goals"],debts:["PAYOFF","Debts"],recurring:["AUTOMATION","Recurring transactions"],reports:["INSIGHTS","Reports"],categories:["SETUP","Categories"]};
+const TITLES={dashboard:["OVERVIEW","Dashboard"],transactions:["ACTIVITY","Transactions"],accounts:["ACCOUNTS","Accounts"],budgets:["PLANNING","Budgets"],bills:["PLANNING","Bills"],goals:["SAVING","Savings goals"],debts:["PAYOFF","Debts"],recurring:["AUTOMATION","Recurring transactions"],reports:["INSIGHTS","Reports"],categories:["SETUP","Categories"]};
 const MAIN_PAGES=["dashboard","transactions","accounts"];
 function syncNav(){
   const name=state.page;
@@ -372,11 +373,24 @@ function effectiveBudgets(m){
     const cur=latest.get(b.category);
     if(!cur||b.month>=cur.month)latest.set(b.category,b);
   });
+  // A budget that starts later still applies to earlier months (limits repeat; an earlier month has no plan of its own).
+  const earliest=new Map();
+  state.budgets.forEach(b=>{
+    if(!b.month||!b.category||latest.has(b.category))return;
+    const cur=earliest.get(b.category);
+    if(!cur||b.month<cur.month)earliest.set(b.category,b);
+  });
+  earliest.forEach((b,c)=>latest.set(c,b));
   return [...latest.values()].sort((a,b)=>String(a.category).localeCompare(String(b.category)));
 }
+const DEBT_PAYMENT_RE=/^debt payment\b/i;
+const isDebtPaymentTx=t=>!!t&&(DEBT_PAYMENT_RE.test(String(t.notes||"").trim())||DEBT_PAYMENT_RE.test(String(t.description||"").trim()));
+const budgetExpensesFor=m=>monthTx(m).filter(t=>t.type==="Expense"&&!isDebtPaymentTx(t));
+const isAutoPost=r=>!(r&&(r.autoPost===false||String(r.autoPost).toLowerCase()==="false"));
+const isActiveRec=r=>!!r&&(r.active===true||String(r.active).toLowerCase()==="true");
 function effectiveBudgetFor(m,category){return effectiveBudgets(m).find(b=>b.category===category)||null;}
 function budgetAlerts(){
-  const m=monthNow(),expenses=monthTx(m).filter(t=>t.type==="Expense");
+  const m=monthNow(),expenses=budgetExpensesFor(m);
   const alerts=effectiveBudgets(m).map(b=>{const spent=expenses.filter(t=>t.category===b.category).reduce((a,t)=>a+Number(t.amount),0),pct=b.limit?spent/b.limit*100:0;return {...b,spent,pct};}).filter(b=>b.pct>=80).sort((a,b)=>b.pct-a.pct);
   $("budgetAlertSummary").innerHTML=alerts.map(a=>`<div class="budget-alert ${a.pct>=100?"critical":""}"><div><strong>${a.pct>=100?"Budget exceeded":"Budget warning"}: ${esc(a.category)}</strong><span>${Math.round(a.pct)}% used · ${money(a.spent)} of ${money(a.limit)}</span></div></div>`).join("");
   const signature=alerts.map(a=>a.id+":"+Math.floor(a.pct>=100?100:80)).join("|");
@@ -385,7 +399,7 @@ function budgetAlerts(){
 }
 function renderBudgets(){
   budgetAlerts();const bm=$("budgetMonth");if(bm&&!bm.value)bm.value=monthNow();
-  const m=(bm&&bm.value)||monthNow(),expenses=monthTx(m).filter(t=>t.type==="Expense");
+  const m=(bm&&bm.value)||monthNow(),expenses=budgetExpensesFor(m);
   syncMonthLabels();
   const rows=effectiveBudgets(m);
   $("budgetList").innerHTML=rows.map(b=>{const spent=expenses.filter(t=>t.category===b.category).reduce((a,t)=>a+Number(t.amount),0),pct=b.limit?spent/b.limit*100:0;
@@ -593,7 +607,7 @@ function cashPlanHtml(p){
 /* ---------- dashboard & transactions ---------- */
 function moneyInsight(rows,m){
   const inc=sum(rows,"Income"),exp=sum(rows,"Expense"),net=inc-exp;
-  const snap=budgetSnapshot(m),budgetItems=snap.items,totalBudget=snap.totalLimit;
+  const snap=budgetSnapshot(m),budgetItems=snap.items,totalBudget=snap.totalLimit,bExp=snap.totalSpent;
   const over=budgetItems.filter(b=>b.pct>100).sort((a,b)=>b.pct-a.pct);
   const near=budgetItems.filter(b=>b.pct>=80&&b.pct<=100).sort((a,b)=>b.pct-a.pct);
   const debt=debtStats();
@@ -610,8 +624,8 @@ function moneyInsight(rows,m){
   }else{
     tiles.push({kicker:"CASH FLOW",tone:"neutral",title:"No activity yet",detail:`Nothing logged for ${monthLabel(m)}.`});
   }
-  if(exp>0&&m===now&&daysElapsed>0){
-    const projected=exp/daysElapsed*daysInMonth;
+  if((totalBudget?bExp:exp)>0&&m===now&&daysElapsed>0){
+    const projected=(totalBudget?bExp:exp)/daysElapsed*daysInMonth;
     const prevDelta=prevExp?`${Math.abs((projected-prevExp)/prevExp*100).toFixed(0)}% ${projected>=prevExp?"above":"below"} last month`:"";
     if(totalBudget){
       const overProjected=projected-totalBudget;
@@ -672,8 +686,8 @@ function moneyInsight(rows,m){
       tips.push(`Set aside <strong>${money(plan.nextDebt.amount)}</strong> for <strong>${esc(plan.nextDebt.name)}</strong>; the minimum ${when}.`);
     }
     if(snap.hasBudget&&tips.length<3){
-      if(snap.over)tips.push(`Spending plus reserved bills and debt is <strong>${money(-snap.safe)}</strong> over budget; trim the categories marked over plan.`);
-      else if(snap.safe>0)tips.push(`After this month's bills and debt, your budget leaves <strong>${money(snap.safe)}</strong>${snap.daysLeft?` (~${money(snap.daily)}/day for ${snap.daysLeft} day${snap.daysLeft===1?"":"s"})`:""}.`);
+      if(snap.over)tips.push(`Spending plus bills still due is <strong>${money(-snap.safe)}</strong> over budget; trim the categories marked over plan.`);
+      else if(snap.safe>0)tips.push(`After this month's bills still due, your budget leaves <strong>${money(snap.safe)}</strong>${snap.daysLeft?` (~${money(snap.daily)}/day for ${snap.daysLeft} day${snap.daysLeft===1?"":"s"})`:""}.`);
     }else if(!snap.hasBudget&&tips.length<3){
       tips.push("Set category budgets so Ledgerly can turn this cash plan into a daily spending limit.");
     }
@@ -755,25 +769,28 @@ function upcomingBills(m){
   const [y,mo]=m.split("-").map(Number),start=m+"-01",end=m+"-"+pad(new Date(y,mo,0).getDate()),cutoff=m===monthNow()?today():"";
   let total=0,count=0;
   state.recurring.forEach(r=>{
-    const active=r.active===true||String(r.active).toLowerCase()==="true";
-    if(!active||r.type!=="Expense"||!r.nextDate||!r.frequency)return;
+    if(!isActiveRec(r)||r.type!=="Expense"||!r.nextDate||!r.frequency)return;
     let d=toYmd(r.nextDate),guard=0;
     if(!d)return;
-    while(d<start&&guard++<240){d=addRecurringInterval(d,r.frequency);if(!d)break;}
+    const manual=!isAutoPost(r);
+    // A manual bill that is overdue and still unlogged counts once toward the current month.
+    if(manual&&cutoff&&d<start){total+=Number(r.amount)||0;count++;}
+    while(d&&d<start&&guard++<240){d=addRecurringInterval(d,r.frequency);if(!d)break;}
     while(d&&d<=end&&guard++<400){
-      if(!cutoff||d>cutoff){total+=Number(r.amount)||0;count++;}
+      const unposted=manual&&cutoff&&d<=cutoff&&d>=start;
+      if(!cutoff||d>cutoff||unposted){total+=Number(r.amount)||0;count++;}
       d=addRecurringInterval(d,r.frequency);
     }
   });
   return {total,count};
 }
 function budgetSnapshot(m){
-  const expenses=monthTx(m).filter(t=>t.type==="Expense"),budgets=effectiveBudgets(m);
+  const expenses=budgetExpensesFor(m),budgets=effectiveBudgets(m);
   const spentMap=new Map();
   expenses.forEach(t=>spentMap.set(t.category,(spentMap.get(t.category)||0)+Number(t.amount||0)));
   const items=budgets.map(b=>{const spent=spentMap.get(b.category)||0,limit=Number(b.limit)||0;return {...b,spent,limit,pct:limit?spent/limit*100:0};});
   const totalLimit=items.reduce((a,b)=>a+b.limit,0),totalSpent=expenses.reduce((a,t)=>a+Number(t.amount||0),0);
-  const bills=upcomingBills(m),debtDue=upcomingDebtMinimums(m),reserved=bills.total+debtDue.total,reservedCount=bills.count+debtDue.count,safe=totalLimit-totalSpent-reserved;
+  const bills=upcomingBills(m),debtDue=upcomingDebtMinimums(m),reserved=bills.total,reservedCount=bills.count,safe=totalLimit-totalSpent-reserved; // debt is display-only: never reduces safe-to-spend
   const [y,mo]=m.split("-").map(Number),lastDay=new Date(y,mo,0).getDate(),now=monthNow();
   let daysLeft=0;
   if(m===now)daysLeft=Math.max(0,lastDay-Number(today().slice(8,10))+1);
@@ -784,16 +801,17 @@ function budgetSnapshot(m){
   return {expenses,budgets,items,totalLimit,totalSpent,bills,debtDue,reserved,reservedCount,safe,lastDay,now,daysLeft,daily,hasBudget,over,usedPct};
 }
 function renderDashboardBudget(rows,m){
-  const {items,totalLimit,totalSpent,reserved,reservedCount,safe,now,daysLeft,daily,hasBudget,over,usedPct}=budgetSnapshot(m);
+  const {items,totalLimit,totalSpent,reserved,reservedCount,safe,now,daysLeft,daily,hasBudget,over,usedPct,debtDue}=budgetSnapshot(m);
   const badge=$("safeBadge"),amount=$("safeAmount"),progress=$("safeProgress"),bar=progress.parentElement;
   $("safeTitle").textContent=hasBudget?(m<now?"Month result":m>now?"Projected safe to spend":"Safe to spend"):"Safe to spend";
-  $("safeSub").textContent=hasBudget?(m<now?"How the month finished against budget.":m>now?`What remains after scheduled bills and debt minimums in ${monthLabel(m)}.`:"Budget left after spending, bills still due, and debt minimums."):"Set budgets to calculate how much is safe to spend.";
+  $("safeSub").textContent=hasBudget?(m<now?"How the month finished against budget.":m>now?`What remains after scheduled bills in ${monthLabel(m)}.`:"Budget left after spending and bills still due."):"Set budgets to calculate how much is safe to spend.";
   $("safeAmount").textContent=hasBudget?money(safe):"—";
   $("safeCaption").textContent=hasBudget?`${over?"over":"left"} for ${monthLabel(m)}`:`No budget plan for ${monthLabel(m)}`;
   $("safeBudget").textContent=money(totalLimit);$("safeSpent").textContent=money(totalSpent);
   $("safeBills").textContent=reservedCount?money(reserved):"None";
+  const dn=$("safeDebtNote");if(dn){const dd=debtStats();dn.textContent=dd.open.length?`Debt ${money(dd.total)} is tracked separately${debtDue.count?` · ${money(debtDue.total)} in minimums still due`:""} and does not reduce this budget.`:"";dn.classList.toggle("hidden",!dd.open.length);}
   $("safeDays").textContent=m<now?"Closed":String(daysLeft);
-  $("safeNote").textContent=hasBudget?(over?(m<now?`Spending is ${money(-safe)} over the budget plan.`:`Spending plus reserved bills and debt is ${money(-safe)} over the budget plan.`):(m<now?`Month closed with ${money(safe)} unspent.`:(daysLeft>0?`${money(daily)} per day for ${daysLeft} remaining day${daysLeft===1?"":"s"}${reservedCount?`, after ${reservedCount} bill or debt obligation${reservedCount===1?"":"s"} totaling ${money(reserved)}`:""}.`:`${money(safe)} left in the plan.`))):"Add category budgets and this card will compare your plan with actual spending, upcoming bills, and debt minimums.";
+  $("safeNote").textContent=hasBudget?(over?(m<now?`Spending is ${money(-safe)} over the budget plan.`:`Spending plus bills still due is ${money(-safe)} over the budget plan.`):(m<now?`Month closed with ${money(safe)} unspent.`:(daysLeft>0?`${money(daily)} per day for ${daysLeft} remaining day${daysLeft===1?"":"s"}${reservedCount?`, after ${reservedCount} bill${reservedCount===1?"":"s"} totaling ${money(reserved)}`:""}.`:`${money(safe)} left in the plan.`))):"Add category budgets and this card will compare your plan with actual spending, and bills still due.";
   amount.classList.toggle("negative",hasBudget&&over);
   badge.textContent=hasBudget?(over?"Over plan":"On track"):"No budgets";
   badge.className="safe-badge"+(hasBudget?(over?" over":" ok"):"");
@@ -835,8 +853,112 @@ function renderTransactions(){
 
 /* ---------- recurring & categories ---------- */
 function renderRecurring(){
-  $("recurringRows").innerHTML=state.recurring.map(r=>`<tr><td><span class="tx-title">${esc(r.description||r.category)}</span><span class="tx-sub">${esc(r.category)} · ${r.active?"Active":"Paused"}</span></td><td>${esc(r.type)}</td><td>${esc(r.account)}</td><td>${esc(r.frequency)}</td><td>${fmtDate(r.nextDate)}</td><td class="amount ${String(r.type).toLowerCase()}">${money(r.amount)}</td><td><div class="row-actions"><button class="small-action" data-edit-rec="${esc(r.id)}">Edit</button><button class="small-action" data-delete-rec="${esc(r.id)}">Delete</button></div></td></tr>`).join("");
+  $("recurringRows").innerHTML=state.recurring.map(r=>{
+    const auto=isAutoPost(r),act=isActiveRec(r),once=r.frequency==="Once";
+    const log=!auto&&act?`<button class="small-action" data-log-rec="${esc(r.id)}">Log now</button>`:"";
+    return `<tr><td><span class="tx-title">${esc(r.description||r.category)}</span><span class="tx-sub">${esc(r.category)} · ${act?"Active":once?"Done":"Paused"}</span></td><td>${esc(r.type)}</td><td>${esc(r.account)}</td><td>${esc(r.frequency)}</td><td><span class="post-pill ${auto?"auto":"manual"}">${auto?"Auto":"Manual"}</span></td><td>${fmtDate(r.nextDate)}</td><td class="amount ${String(r.type).toLowerCase()}">${money(r.amount)}</td><td><div class="row-actions">${log}<button class="small-action" data-edit-rec="${esc(r.id)}">Edit</button><button class="small-action" data-delete-rec="${esc(r.id)}">Delete</button></div></td></tr>`;
+  }).join("");
   $("recurringEmpty").classList.toggle("hidden",state.recurring.length>0);
+}
+function subtractRecurringInterval(dateStr,freq){
+  const d=new Date(dateStr+"T00:00:00");
+  if(isNaN(d))return "";
+  if(freq==="Daily")d.setDate(d.getDate()-1);
+  else if(freq==="Weekly")d.setDate(d.getDate()-7);
+  else if(freq==="Monthly")d.setMonth(d.getMonth()-1);
+  else if(freq==="Yearly")d.setFullYear(d.getFullYear()-1);
+  else return "";
+  return ymd(d);
+}
+function logRecurringModal(r){
+  const accs=accountNames(),acc=accs.includes(r.account)?r.account:accs[0];
+  const due=toYmd(r.nextDate)||today(),defDate=due<=today()?due:today();
+  const isExp=r.type==="Expense";
+  openModal((isExp?"Log actual · ":"Log income · ")+(r.description||r.category),
+   field("Actual amount (PHP)","amount",input("amount",r.amount||"","number",'min="0.01" step="0.01" inputmode="decimal" required'))+
+   field("Date","date",input("date",defDate,"date","required"))+
+   field("Category","category",`<select id="f_category" name="category" required>${categoryOptions(r.type,r.category)}</select>`)+
+   field("Account","account",select("account",accs,acc))+
+   `<div class="field full"><div class="helper-note">Planned ${money(r.amount)} · due ${fmtDate(due)}. ${r.frequency==="Once"?"This one-time schedule will be marked done.":"The schedule moves to its next date after you save."}</div></div>`,
+   async d=>{
+    const amount=round2(Number(d.amount));
+    if(!(amount>0))throw new Error("Enter a valid amount.");
+    const date=toYmd(d.date)||today();
+    localStorage.setItem(LS.lastAcc,d.account);
+    const once=r.frequency==="Once",next=once?r.nextDate:addRecurringInterval(due,r.frequency);
+    mutate([
+      {op:"save",entity:"transaction",record:{id:uid(),date,type:r.type,category:d.category,description:r.description||r.category,account:d.account,amount,createdAt:new Date().toISOString(),recurringId:r.id}},
+      {op:"save",entity:"recurring",record:{...r,nextDate:next||r.nextDate,active:once?false:r.active}}
+    ],isExp?"Bill logged.":"Income logged.");
+    closeModal();
+   });
+  $("f_amount").focus();
+}
+/* ---------- bills (derived from Expense recurring schedules) ---------- */
+function billOccurrences(r,m){
+  const start=m+"-01",[y,mo]=m.split("-").map(Number),end=m+"-"+pad(new Date(y,mo,0).getDate());
+  const anchor=toYmd(r.nextDate);if(!anchor)return [];
+  const first=toYmd(r.startDate)||"";
+  const out=[];
+  if(r.frequency==="Once"){if(anchor>=start&&anchor<=end)out.push(anchor);return out;}
+  let d=anchor,guard=0;
+  while(d&&d>end&&guard++<600)d=subtractRecurringInterval(d,r.frequency);
+  while(d&&d>=start&&guard++<600){
+    if(!first||d>=first)out.unshift(d);
+    d=subtractRecurringInterval(d,r.frequency);
+  }
+  d=anchor;guard=0;
+  while(d&&d<start&&guard++<600)d=addRecurringInterval(d,r.frequency);
+  while(d&&d<=end&&guard++<600){if(!out.includes(d)&&d>=start)out.push(d);d=addRecurringInterval(d,r.frequency);}
+  return out.sort();
+}
+function billsFor(m){
+  const now=today(),bills=[];
+  state.recurring.filter(r=>r.type==="Expense").forEach(r=>{
+    const linked=state.transactions.filter(t=>t.recurringId&&String(t.recurringId)===String(r.id)&&t.type==="Expense"&&String(t.date).slice(0,7)===m);
+    const act=isActiveRec(r);
+    let dates=billOccurrences(r,m);
+    if(!act&&!linked.length)return;
+    if(!act&&r.frequency!=="Once")dates=dates.slice(0,linked.length);
+    if(!dates.length&&!linked.length)return;
+    const planned=round2(dates.length*(Number(r.amount)||0)),actual=round2(linked.reduce((a,t)=>a+Number(t.amount||0),0));
+    const need=dates.length,done=Math.min(linked.length,need);
+    let status;
+    if(need&&linked.length>=need)status="paid";
+    else if(linked.length)status="partial";
+    else if(dates.some(d=>d<now))status=isAutoPost(r)?"scheduled":"overdue";
+    else status=isAutoPost(r)?"scheduled":"upcoming";
+    if(!need&&linked.length)status="paid";
+    const due=dates[Math.min(done,Math.max(0,need-1))]||dates[0]||(linked[0]&&linked[0].date)||"";
+    const settled=status==="paid";
+    bills.push({schedule:r,name:r.description||r.category,category:r.category,account:r.account,dates,due,planned,actual,linked,status,settled,variance:settled?round2(actual-planned):null,auto:isAutoPost(r)});
+  });
+  return bills.sort((a,b)=>String(a.due).localeCompare(String(b.due))||a.name.localeCompare(b.name));
+}
+const BILL_STATUS={paid:"Paid",partial:"Partly logged",overdue:"Overdue",upcoming:"Upcoming",scheduled:"Auto-posts"};
+function renderBills(){
+  const root=$("billList");if(!root)return;
+  const bm=$("billsMonth");if(bm&&!bm.value)bm.value=monthNow();
+  const m=(bm&&bm.value)||monthNow();syncMonthLabels();
+  const bills=billsFor(m);
+  const planned=round2(bills.reduce((a,b)=>a+b.planned,0)),actual=round2(bills.reduce((a,b)=>a+b.actual,0));
+  const settled=bills.filter(b=>b.settled),variance=round2(settled.reduce((a,b)=>a+b.variance,0));
+  const open=bills.filter(b=>!b.settled),openAmt=round2(open.reduce((a,b)=>a+Math.max(0,b.planned-b.actual),0));
+  $("billPlanned").textContent=money(planned);$("billActual").textContent=money(actual);
+  const ve=$("billVariance");ve.textContent=settled.length?(variance>0?"+":"")+money(variance):"—";
+  ve.classList.toggle("negative",variance>0);ve.classList.toggle("positive",variance<0);
+  $("billVarianceNote").textContent=settled.length?(variance>0?"Paid bills cost more than planned":variance<0?"Paid bills came in under plan":"Paid bills matched the plan"):"No bills logged yet";
+  $("billOpen").textContent=String(open.length);$("billOpenNote").textContent=open.length?`${money(openAmt)} still to pay`:"Nothing outstanding";
+  root.innerHTML=bills.map(b=>{
+    const r=b.schedule,pct=b.planned?Math.min(100,b.actual/b.planned*100):b.actual?100:0;
+    const varTxt=b.settled?`<span class="${b.variance>0?"bill-var over":b.variance<0?"bill-var under":"bill-var"}">${b.variance>0?"+":""}${money(b.variance)} vs plan</span>`:`<span class="bill-var">${money(Math.max(0,b.planned-b.actual))} to go</span>`;
+    const logBtn=!b.settled&&isActiveRec(r)?`<button class="small-action primary" data-log-rec="${esc(r.id)}">Log actual</button>`:"";
+    return `<article class="bill-card ${b.status}"><div class="bill-head"><div><strong>${esc(b.name)}</strong><span class="tx-sub">${esc(b.category)} · ${esc(b.account)} · ${b.due?"due "+fmtDate(b.due):""}${b.dates.length>1?` · ${b.dates.length}×`:""}</span></div><span class="bill-status ${b.status}">${BILL_STATUS[b.status]}</span></div>
+      <div class="bill-nums"><div><span>Planned</span><strong>${money(b.planned)}</strong></div><div><span>Actual</span><strong>${b.linked.length?money(b.actual):"—"}</strong></div></div>
+      <div class="progress ${b.actual>b.planned?"over":""}"><span style="width:${pct}%"></span></div>
+      <div class="bill-foot">${varTxt}<span class="post-pill ${b.auto?"auto":"manual"}">${b.auto?"Auto":"Manual"}${r.frequency==="Once"?" · Once":""}</span></div>
+      <div class="row-actions bill-actions">${logBtn}<button class="small-action" data-edit-rec="${esc(r.id)}">Edit</button></div></article>`;
+  }).join("")||`<article class="panel empty-state">No bills for ${esc(monthLabel(m))}. Add a bill to compare what you planned with what you actually paid.</article>`;
 }
 function renderCategories(){
   const m=($("budgetMonth")?.value)||monthNow(),budgets=effectiveBudgets(m);
@@ -1057,7 +1179,7 @@ function budgetModal(existing={}){
     async d=>{save("budget",{...existing,...d,limit:Number(d.limit)},"Budget saved.");closeModal();});
 }
 function recurringModal(existing={}){
-  const type=existing.type||"Expense";openModal(existing.id?"Edit recurring schedule":"Add recurring schedule",field("Type","type",select("type",["Expense","Income"],type))+field("Amount (PHP)","amount",input("amount",existing.amount||"","number",'min="0.01" step="0.01" inputmode="decimal" required'))+field("Category","category",`<select id="f_category" name="category">${categoryOptions(type,existing.category)}</select>`)+field("Account","account",select("account",accountNames(),existing.account||accountNames()[0]))+field("Frequency","frequency",select("frequency",["Daily","Weekly","Monthly","Yearly"],existing.frequency||"Monthly"))+field("Start / next date","nextDate",input("nextDate",existing.nextDate||today(),"date","required"))+field("Description","description",input("description",existing.description||"","text"),true)+field("Status","active",select("active",["true","false"],String(existing.active!==false))),async d=>{save("recurring",{...existing,...d,amount:Number(d.amount),active:d.active==="true",startDate:existing.startDate||d.nextDate},"Schedule saved.");closeModal();});
+  const type=existing.type||"Expense";openModal(existing.id?(existing.type==="Expense"&&state.page==="bills"?"Edit bill":"Edit recurring schedule"):(state.page==="bills"?"Add bill":"Add recurring schedule"),field("Type","type",select("type",["Expense","Income"],type))+field("Amount (PHP)","amount",input("amount",existing.amount||"","number",'min="0.01" step="0.01" inputmode="decimal" required'))+field("Category","category",`<select id="f_category" name="category">${categoryOptions(type,existing.category)}</select>`)+field("Account","account",select("account",accountNames(),existing.account||accountNames()[0]))+field("Frequency","frequency",select("frequency",["Once","Daily","Weekly","Monthly","Yearly"],existing.frequency||"Monthly"))+field("Posting","autoPost",select("autoPost",["Automatic","Manual"],isAutoPost(existing)?"Automatic":"Manual"))+field("Start / next date","nextDate",input("nextDate",existing.nextDate||today(),"date","required"))+field("Description","description",input("description",existing.description||"","text"),true)+field("Status","active",select("active",["true","false"],String(existing.active!==false))),async d=>{save("recurring",{...existing,...d,amount:Number(d.amount),active:d.active==="true",autoPost:d.autoPost!=="Manual",startDate:existing.startDate||d.nextDate},"Schedule saved.");closeModal();});
   $("f_type").addEventListener("change",()=>{$("f_category").innerHTML=categoryOptions($("f_type").value,"");});
 }
 function accountModal(existing={}){
@@ -1127,7 +1249,7 @@ function runLaunchAction(){
 
 /* ---------- rendering ---------- */
 function renderAll(){
-  [renderDashboard,renderTransactions,renderAccounts,renderCardReminders,renderBudgets,renderGoals,renderDebts,renderRecurring,renderCategories,renderReports].forEach(fn=>{try{fn();}catch(e){console.error(fn.name,e);}});
+  [renderDashboard,renderTransactions,renderAccounts,renderCardReminders,renderBudgets,renderBills,renderGoals,renderDebts,renderRecurring,renderCategories,renderReports].forEach(fn=>{try{fn();}catch(e){console.error(fn.name,e);}});
 }
 
 /* ---------- swipe to edit/delete (mobile transaction list) ---------- */
@@ -1176,6 +1298,7 @@ document.addEventListener("click",e=>{
   if(b.dataset.editBudget){const x=state.budgets.find(y=>y.id===b.dataset.editBudget);if(x)budgetModal(x);}
   if(b.dataset.deleteBudget)remove("budget",b.dataset.deleteBudget);
   if(b.dataset.setBudget){const cat=b.dataset.setBudget,m=$("budgetMonth")?.value||monthNow();const x=state.budgets.find(y=>y.month===m&&y.category===cat)||effectiveBudgetFor(m,cat);budgetModal(x||{category:cat,month:m});}
+  if(b.dataset.logRec){const x=state.recurring.find(y=>y.id===b.dataset.logRec);if(x)logRecurringModal(x);}
   if(b.dataset.editRec){const x=state.recurring.find(y=>y.id===b.dataset.editRec);if(x)recurringModal(x);}
   if(b.dataset.deleteRec)remove("recurring",b.dataset.deleteRec);
   if(b.dataset.editCat){const x=state.categories.find(y=>y.id===b.dataset.editCat);if(x)categoryModal(x);}
@@ -1192,11 +1315,12 @@ $("quickTransfer").onclick=$("accountTransfer").onclick=()=>transferModal();
 $("backupExport").onclick=exportBackup;
 $("backupImportBtn").onclick=()=>$("backupFile").click();
 $("backupFile").onchange=e=>{const f=e.target.files[0];if(f)restoreBackup(f);e.target.value="";};
-$("addBudget").onclick=()=>budgetModal({month:$("budgetMonth")?.value||monthNow()});$("addRecurring").onclick=()=>recurringModal();$("addCategory").onclick=()=>categoryModal();$("addGoal").onclick=()=>goalModal();$("addDebt").onclick=()=>debtModal();
+$("addBudget").onclick=()=>budgetModal({month:$("budgetMonth")?.value||monthNow()});$("addRecurring").onclick=()=>recurringModal();if($("addBill"))$("addBill").onclick=()=>recurringModal({type:"Expense",autoPost:false,frequency:"Monthly"});$("addCategory").onclick=()=>categoryModal();$("addGoal").onclick=()=>goalModal();$("addDebt").onclick=()=>debtModal();
 $("closeModal").onclick=$("cancelModal").onclick=closeModal;
 $("modalBackdrop").addEventListener("click",e=>{if(e.target===$("modalBackdrop"))closeModal();});
 $("dashMonth").value=monthNow();$("reportMonth").value=monthNow();const budgetMonthEl=$("budgetMonth");if(budgetMonthEl)budgetMonthEl.value=monthNow();
 $("dashMonth").onchange=renderDashboard;
+const billsMonthEl=$("billsMonth");if(billsMonthEl){billsMonthEl.value=monthNow();billsMonthEl.addEventListener("change",renderBills);}
 if(budgetMonthEl)budgetMonthEl.addEventListener("change",()=>{renderBudgets();renderCategories();});
 ["reportMode","reportMonth","reportYear"].forEach(id=>$(id).addEventListener("change",renderReports));
 ["transactionSearch","typeFilter","accountFilter","categoryFilter","transactionMonth"].forEach(id=>$(id).addEventListener("input",renderTransactions));
