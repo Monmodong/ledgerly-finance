@@ -12,7 +12,7 @@ const DEFAULT_ACCOUNTS = ["Cash","GCash","Bank Account","Maya","Credit Card"];
 const readLS = (k,f) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : f; } catch { return f; } };
 const writeLS = (k,v) => { try { localStorage.setItem(k,JSON.stringify(v)); return true; } catch { return false; } };
 
-const state = {page:"dashboard",charts:{},theme:localStorage.getItem(LS.theme)||"dark",online:null,syncing:false,backendVersion:"",backendChecked:false,lastSync:localStorage.getItem(LS.lastSync)||""};
+const state = {page:"dashboard",charts:{},theme:(["dark","light","material"].includes(localStorage.getItem(LS.theme))?localStorage.getItem(LS.theme):"dark"),online:null,syncing:false,backendVersion:"",backendChecked:false,lastSync:localStorage.getItem(LS.lastSync)||""};
 DATA_KEYS.forEach(k => state[k] = []);
 let outbox = readLS(LS.outbox,[]);
 let failed = readLS(LS.failed,[]);
@@ -124,7 +124,14 @@ function syncMonthLabels(){
   if($("budgetMonthShort")&&bud)$("budgetMonthShort").textContent=monthShort(bud.value||monthNow());
 }
 const DATE_FIELDS={transactions:["date"],transfers:["date"],recurring:["startDate","nextDate"],goals:["deadline"],debts:["startDate","lastPaymentDate"]};
-const chartPalette=()=>state.theme==="dark"
+const THEMES=["dark","light","material"];
+const THEME_NAME={dark:"Dark",light:"Light",material:"Material"};
+const prefersDark=()=>!!(window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches);
+const chartPalette=()=>state.theme==="material"
+ ? (prefersDark()
+   ? {income:"#A8DB8F",expense:"#F2B8B5",cats:["#D0BCFF","#EFB8C8","#A8DB8F","#CCC2DC","#FFB77C","#9ECAFF","#F2B8B5","#B6C9A8"]}
+   : {income:"#386A20",expense:"#B3261E",cats:["#6750A4","#984061","#386A20","#625B71","#8B5000","#0B6A9A","#B3261E","#5B6B3E"]})
+ : state.theme==="dark"
  ? {income:"#f5f5f5",expense:"#ff2638",cats:["#ff2638","#8a8a8a","#e8e8e8","#b51222","#6f6f6f","#e65b68","#c7c7c7","#7d1c26"]}
  : {income:"#111111",expense:"#e60012",cats:["#e60012","#3a3a3a","#9b9b9b","#b51222","#5f5f5f","#e66d78","#bcbcbc","#7d1c26"]};
 function normalizeDates(target=state){
@@ -304,10 +311,14 @@ function updateMoreSheet(){
     stateEl.dataset.state=mode;
   }
   $("moreSyncSub").textContent=state.lastSync?"Last sync "+whenText(state.lastSync):"Google Sheets";
-  $("moreThemeSub").textContent=state.theme==="dark"?"On · tap to switch off":"Off · tap to switch on";
+  const nextTheme=THEMES[(THEMES.indexOf(state.theme)+1)%THEMES.length];
+  $("moreThemeSub").textContent=(state.theme==="material"?"Material · follows your phone's light/dark":THEME_NAME[state.theme]+" mode")+" · tap for "+THEME_NAME[nextTheme];
+  if($("moreThemePill"))$("moreThemePill").textContent=THEME_NAME[state.theme];
+  $("themeToggle").title=$("themeToggle").ariaLabel="Theme: "+THEME_NAME[state.theme]+" (tap for "+THEME_NAME[nextTheme]+")";
   const sun='<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></svg>';
   const moon='<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11z"/></svg>';
-  const icon=state.theme==="dark"?moon:sun;
+  const palette='<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.8 1.7-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.7-1.7H16a5 5 0 0 0 5-5c0-4-4-7.2-9-7.2z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7.5" r="1"/><circle cx="14.5" cy="7.5" r="1"/></svg>';
+  const icon=state.theme==="dark"?moon:state.theme==="light"?sun:palette;
   $("moreThemeIcon").innerHTML=icon;
   const topIcon=$("themeToggleIcon");
   if(topIcon)topIcon.innerHTML=icon;
@@ -1380,15 +1391,21 @@ if(budgetMonthEl)budgetMonthEl.addEventListener("change",()=>{renderBudgets();re
 ["transactionSearch","typeFilter","accountFilter","categoryFilter","transactionMonth"].forEach(id=>$(id).addEventListener("input",renderTransactions));
 $("clearFilters").onclick=()=>{["transactionSearch","typeFilter","accountFilter","categoryFilter","transactionMonth"].forEach(id=>$(id).value="");renderTransactions();};
 $("exportCsv").onclick=exportCsv;$("exportPdf").onclick=exportPdf;
-function toggleTheme(){
-  state.theme=state.theme==="dark"?"light":"dark";
-  localStorage.setItem(LS.theme,state.theme);
+function applyTheme(){
   document.documentElement.dataset.theme=state.theme;
+  const meta=document.querySelector('meta[name="theme-color"]');
+  if(meta)meta.content=state.theme==="dark"?"#090909":state.theme==="light"?"#f4f4f2":(prefersDark()?"#141218":"#FEF7FF");
+}
+function toggleTheme(){
+  state.theme=THEMES[(THEMES.indexOf(state.theme)+1)%THEMES.length];
+  localStorage.setItem(LS.theme,state.theme);
+  applyTheme();
   renderAll();updateMoreSheet();
 }
+if(window.matchMedia)matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change",()=>{if(state.theme==="material"){applyTheme();renderAll();}});
 $("themeToggle").onclick=toggleTheme;
 $("moreTheme").onclick=toggleTheme;
-document.documentElement.dataset.theme=state.theme;
+applyTheme();
 $("mobileMenu").onclick=()=>$("sidebar").classList.contains("open")?closeSidebar():openSidebar();
 $("bnMore").onclick=()=>$("moreSheet").classList.contains("hidden")?openMoreSheet():closeMoreSheet();
 $("closeMore").onclick=closeMoreSheet;

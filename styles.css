@@ -373,3 +373,57 @@ body.sheet-open{overflow:hidden}
 .map-canvas .empty-state{padding:24px}
 .map-row{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:11px 4px;border-bottom:1px solid var(--line);cursor:pointer}.map-row:last-child{border-bottom:0}.map-row>div:first-child{min-width:0}
 @media(max-width:760px){.map-canvas{height:320px}.map-stats strong{font-size:13px}}
+
+/* ---- v14: Material 3 (stock Android / Pixel) theme. Follows the phone's light/dark setting. ---- */
+.theme-pill{flex:0 0 auto;font-size:11px;font-weight:700;padding:5px 11px;border-radius:999px;background:var(--surface);border:1px solid var(--line);color:var(--primary)}
+html[data-theme="material"]{
+  --bg:#FEF7FF;--surface:#F7F2FA;--surface-2:#ECE6F0;--text:#1D1B20;--muted:#49454F;--line:#E0DAE5;
+  --primary:#6750A4;--primary-dark:#4F378B;--on-primary:#FFFFFF;--primary-container:#EADDFF;--on-primary-container:#21005D;
+  --sec-container:#E8DEF8;--on-sec-container:#1D192B;--green:#386A20;--red:#B3261E;--sidebar:#F3EDF7;--shadow:none;
+  --font-ui:"Google Sans Flex","Google Sans","Product Sans",Roboto,system-ui,-apple-system,"Segoe UI",sans-serif;--font-mono:"Roboto Mono",ui-monospace,monospace;
+  color-scheme:light}
+@media(prefers-color-scheme:dark){html[data-theme="material"]{
+  --bg:#141218;--surface:#1D1B20;--surface-2:#2B2930;--text:#E6E0E9;--muted:#CAC4D0;--line:#36343B;
+  --primary:#D0BCFF;--primary-dark:#B69DF8;--on-primary:#381E72;--primary-container:#4F378B;--on-primary-container:#EADDFF;
+  --sec-container:#4A4458;--on-sec-container:#E8DEF8;--green:#A8DB8F;--red:#F2B8B5;--sidebar:#1D1B20;color-scheme:dark}}
+[data-theme="material"] body{letter-spacing:0}
+[data-theme="material"] .sidebar{color:var(--text);border-right:0}
+[data-theme="material"] .brand{color:var(--text);letter-spacing:0}[data-theme="material"] .brand-light{color:var(--muted)}
+[data-theme="material"] .brand-mark{background:var(--primary);color:var(--on-primary)}
+[data-theme="material"] .nav-item{color:var(--muted);border-radius:999px;min-height:48px}
+[data-theme="material"] .nav-item:hover{background:color-mix(in srgb,var(--text) 8%,transparent)}
+[data-theme="material"] .nav-item.active{background:var(--sec-container);color:var(--on-sec-container);box-shadow:none}
+[data-theme="material"] .primary-btn{background:var(--primary);color:var(--on-primary);border-radius:999px;padding:11px 22px;box-shadow:none}
+[data-theme="material"] .primary-btn:hover{background:var(--primary-dark)}
+[data-theme="material"] .secondary-btn,[data-theme="material"] .icon-btn{border-radius:999px;background:var(--sec-container);color:var(--on-sec-container);border-color:transparent}
+[data-theme="material"] .summary-card,[data-theme="material"] .panel,[data-theme="material"] .budget-card,[data-theme="material"] .bill-card,[data-theme="material"] .goal-card{border-radius:20px;border-color:transparent;background:var(--surface);box-shadow:none}
+[data-theme="material"] .modal{border-radius:28px;background:var(--bg)}
+@media(max-width:760px){[data-theme="material"] .modal{border-radius:28px 28px 0 0}}
+[data-theme="material"] .balance-card{background:var(--primary-container);color:var(--on-primary-container);border-radius:28px}
+[data-theme="material"] .account-grid .account-card{border-radius:24px;box-shadow:none}
+[data-theme="material"] .account-mini{border-radius:16px;border-top-width:0;border-color:transparent}
+[data-theme="material"] .account-symbol{background:var(--primary-container);color:var(--on-primary-container);border-radius:50%}
+[data-theme="material"] .account-grid .account-card .account-symbol{background:rgba(255,255,255,.22);color:#fff}
+[data-theme="material"] .progress{border-radius:999px}[data-theme="material"] .progress span{background:var(--primary);border-radius:999px}
+[data-theme="material"] .progress.over span{background:var(--red)}
+[data-theme="material"] input,[data-theme="material"] select,[data-theme="material"] textarea{border-radius:14px;background:var(--surface-2);border-color:transparent}
+[data-theme="material"] input:focus,[data-theme="material"] select:focus,[data-theme="material"] textarea:focus{border-color:var(--primary);box-shadow:0 0 0 1px var(--primary)}
+[data-theme="material"] .month-field{border-radius:14px;background:var(--surface-2);border-color:transparent}
+[data-theme="material"] .check input{accent-color:var(--primary)}
+[data-theme="material"] .toast{background:#322F35;color:#F5EFF7;border-radius:12px}
+[data-theme="material"] .swipe-btn.del{background:var(--red);color:var(--bg)}
+[data-theme="material"] .small-action{border-radius:999px}[data-theme="material"] .small-action.primary{background:var(--primary);color:var(--on-primary)}
+[data-theme="material"] .bottom-nav{background:var(--surface-2);border-top:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+[data-theme="material"] .bn-item.active span{color:var(--on-sec-container)}
+[data-theme="material"] .bn-add{background:var(--primary-container);color:var(--on-primary-container);border-radius:18px;box-shadow:0 3px 8px rgba(0,0,0,.2)}
+[data-theme="material"] .more-sheet-panel{background:var(--bg);border-radius:28px 28px 0 0;border-top:0}
+[data-theme="material"] .more-tile,[data-theme="material"] .more-row{border-radius:20px;border-color:transparent;background:var(--surface)}
+[data-theme="material"] .more-tile.active{background:var(--sec-container);border-color:transparent}
+[data-theme="material"] .more-row-icon{background:var(--primary-container);color:var(--on-primary-container);border-color:transparent}
+[data-theme="material"] .bill-card.overdue{border:1px solid var(--red)}[data-theme="material"] .bill-status.overdue,[data-theme="material"] .bill-var.over{color:var(--red)}
+[data-theme="material"] .map-canvas{border-radius:24px;border-color:transparent}
+[data-theme="material"] .sync-chip{border-radius:999px;background:var(--surface-2);border-color:transparent}
+[data-theme="material"] .balance-card .card-top,[data-theme="material"] .balance-card .metric-note,[data-theme="material"] .balance-card .metric{color:var(--on-primary-container)}
+[data-theme="material"] .balance-card .card-top .icon-chip,[data-theme="material"] .balance-card .card-icon{background:rgba(255,255,255,.45);color:var(--on-primary-container)}
+[data-theme="material"] .sync-card{background:var(--surface-2);border-radius:16px;color:var(--text)}
+[data-theme="material"] .sync-card small{color:var(--muted)}
