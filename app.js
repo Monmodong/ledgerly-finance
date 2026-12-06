@@ -3,7 +3,7 @@
 const $ = id => document.getElementById(id);
 
 /* ---------- constants & storage ---------- */
-const APP_VERSION="v7";
+const APP_VERSION="v9";
 const LS = {theme:"ledgerly-theme-v2",alerts:"ledgerly-budget-alerts",cache:"ledgerly-cache-v2",outbox:"ledgerly-outbox-v1",failed:"ledgerly-failed-v1",lastSync:"ledgerly-last-sync",cardRem:"ledgerly-card-reminder",lastAcc:"ledgerly-last-account",accColors:"ledgerly-account-colors-v1"};
 const ENTITY_KEY = {transaction:"transactions",category:"categories",budget:"budgets",recurring:"recurring",account:"accounts",transfer:"transfers",goal:"goals"};
 const DATA_KEYS = Object.values(ENTITY_KEY);
@@ -17,18 +17,41 @@ let outbox = readLS(LS.outbox,[]);
 let failed = readLS(LS.failed,[]);
 let accountColors = readLS(LS.accColors,{});
 const ACCOUNT_PALETTE=[
-  {from:"#e60012",to:"#8a000c",name:"Red"},
-  {from:"#2457d6",to:"#132a63",name:"Blue"},
-  {from:"#0e9f6e",to:"#065f46",name:"Green"},
-  {from:"#7c3aed",to:"#42207f",name:"Violet"},
-  {from:"#e08a00",to:"#7a4700",name:"Amber"},
-  {from:"#0e93a8",to:"#064e5c",name:"Teal"},
-  {from:"#2b3240",to:"#0c1017",name:"Charcoal"}
+  {from:"#e60012",to:"#8a000c",name:"Red",group:"Classic"},
+  {from:"#2457d6",to:"#132a63",name:"Blue",group:"Classic"},
+  {from:"#0e9f6e",to:"#065f46",name:"Green",group:"Classic"},
+  {from:"#7c3aed",to:"#42207f",name:"Violet",group:"Classic"},
+  {from:"#e08a00",to:"#7a4700",name:"Amber",group:"Classic"},
+  {from:"#0e93a8",to:"#064e5c",name:"Teal",group:"Classic"},
+  {from:"#2b3240",to:"#0c1017",name:"Charcoal",group:"Classic"},
+  {from:"#0F6BE0",to:"#062B66",name:"GCash",group:"E-wallets",match:/\bgcash\b/i},
+  {from:"#0B7A55",to:"#043D2A",name:"Maya",group:"E-wallets",match:/\bmaya\b/i},
+  {from:"#B34700",to:"#5A1A00",name:"MariBank",group:"E-wallets",match:/\b(?:mari\s*bank|sea\s*bank)\b/i},
+  {from:"#0066CC",to:"#003A80",name:"GoTyme",group:"E-wallets",match:/\bgo\s*tyme\b/i},
+  {from:"#007A3B",to:"#003D1D",name:"GrabPay",group:"E-wallets",match:/\bgrab\s*pay\b/i},
+  {from:"#C2410C",to:"#5C1A00",name:"ShopeePay",group:"E-wallets",match:/\bshopee\s*pay\b/i},
+  {from:"#9A571B",to:"#4A2900",name:"Coins.ph",group:"E-wallets",match:/\bcoins(?:\.ph|\s*ph)?\b/i},
+  {from:"#007236",to:"#00331A",name:"PalawanPay",label:"Palawan",group:"E-wallets",match:/\bpalawan\s*pay\b/i},
+  {from:"#043673",to:"#021A38",name:"BDO",group:"Banks",match:/\bbdo\b/i},
+  {from:"#B11116",to:"#56080B",name:"BPI",group:"Banks",match:/\bbpi\b/i},
+  {from:"#00539F",to:"#002A50",name:"Metrobank",group:"Banks",match:/\bmetro\s*bank\b/i},
+  {from:"#B85C00",to:"#5C2E00",name:"UnionBank",group:"Banks",match:/\bunion\s*bank\b/i},
+  {from:"#273691",to:"#11173F",name:"PNB",group:"Banks",match:/\bpnb\b/i},
+  {from:"#143C8C",to:"#071B44",name:"Security",group:"Banks",match:/\bsecurity\s*bank\b/i},
+  {from:"#007A33",to:"#003D1A",name:"Landbank",group:"Banks",match:/\bland\s*bank\b/i},
+  {from:"#0033A0",to:"#001A50",name:"RCBC",group:"Banks",match:/\brcbc\b/i},
+  {from:"#780000",to:"#3A0000",name:"CIMB",group:"Banks",match:/\bcimb\b/i},
+  {from:"#6847E8",to:"#2E1A80",name:"Tonik",group:"Banks",match:/\btonik\b/i},
+  {from:"#B01F24",to:"#4F090C",name:"ChinaBank",group:"Banks",match:/\bchina\s*bank\b/i},
+  {from:"#0057B8",to:"#00254F",name:"EastWest",group:"Banks",match:/\beast\s*west\b/i}
 ];
+const ACCOUNT_GROUPS=["E-wallets","Banks","Classic"];
 const CREDIT_COLOR_INDEX=6;
 function accountColorIndex(a){
   const saved=accountColors[a.id];
   if(saved!==undefined&&ACCOUNT_PALETTE[Number(saved)])return Number(saved);
+  const byBrand=ACCOUNT_PALETTE.findIndex(c=>c.match&&c.match.test(a.name||""));
+  if(byBrand>=0)return byBrand;
   if(isCard(a))return CREDIT_COLOR_INDEX;
   const i=state.accounts.findIndex(x=>x.id===a.id);
   return (i<0?0:i)%6;
@@ -447,7 +470,7 @@ function renderRecurring(){
   $("recurringEmpty").classList.toggle("hidden",state.recurring.length>0);
 }
 function renderCategories(){
-  const m=monthNow();
+  const m=($("budgetMonth")?.value)||monthNow();
   for(const type of ["Income","Expense"]){
     const target=$(type==="Income"?"incomeCategories":"expenseCategories");
     target.innerHTML=state.categories.filter(c=>c.type===type).map(c=>{
@@ -644,7 +667,12 @@ function recurringModal(existing={}){
 }
 function accountModal(existing={}){
   const card=isCard(existing),colorIdx=accountColorIndex(existing);
-  const colorField=field("Card color","accColor",`<div class="color-swatches" id="accSwatches">${ACCOUNT_PALETTE.map((c,i)=>`<button type="button" class="color-swatch ${i===colorIdx?"active":""}" data-acc-color="${i}" aria-label="${c.name}" title="${c.name}" style="background:linear-gradient(135deg,${c.from},${c.to})"></button>`).join("")}</div><input type="hidden" id="f_accColor" name="accColor" value="${colorIdx}"><div class="color-note">Saved on this device</div>`,true);
+  const swatchGroups=ACCOUNT_GROUPS.map(group=>{
+    const items=ACCOUNT_PALETTE.map((c,i)=>({c,i})).filter(x=>x.c.group===group);
+    if(!items.length)return "";
+    return `<div class="color-group"><div class="color-group-title">${group}</div><div class="color-swatches">${items.map(({c,i})=>`<div class="color-option"><button type="button" class="color-swatch ${i===colorIdx?"active":""}" data-acc-color="${i}" aria-label="${esc(c.name)}" title="${esc(c.name)}" style="background:linear-gradient(135deg,${c.from},${c.to})"></button><span class="color-label">${esc(c.label||c.name)}</span></div>`).join("")}</div></div>`;
+  }).join("");
+  const colorField=field("Card color","accColor",`<div class="color-groups" id="accSwatches">${swatchGroups}</div><input type="hidden" id="f_accColor" name="accColor" value="${colorIdx}"><div class="color-note">Brand colors are for identification. Saved on this device.</div>`,true);
   openModal(card?"Credit card settings":"Set opening balance",field("Account","name",`<input value="${esc(existing.name)}" disabled>`)+
    field(card?"Opening outstanding balance (PHP)":"Opening balance (PHP)","openingBalance",input("openingBalance",existing.openingBalance||0,"number",'step="0.01" inputmode="decimal" required'),!card)+
    (card?field("Payment due day of month","dueDay",input("dueDay",existing.dueDay||"","number",'min="1" max="31" step="1" inputmode="numeric" placeholder="e.g. 15"')):"")+
@@ -769,7 +797,7 @@ $("closeModal").onclick=$("cancelModal").onclick=closeModal;
 $("modalBackdrop").addEventListener("click",e=>{if(e.target===$("modalBackdrop"))closeModal();});
 $("dashMonth").value=monthNow();$("reportMonth").value=monthNow();const budgetMonthEl=$("budgetMonth");if(budgetMonthEl)budgetMonthEl.value=monthNow();
 $("dashMonth").onchange=renderDashboard;
-if(budgetMonthEl)budgetMonthEl.addEventListener("change",renderBudgets);
+if(budgetMonthEl)budgetMonthEl.addEventListener("change",()=>{renderBudgets();renderCategories();});
 ["reportMode","reportMonth","reportYear"].forEach(id=>$(id).addEventListener("change",renderReports));
 ["transactionSearch","typeFilter","accountFilter","categoryFilter","transactionMonth"].forEach(id=>$(id).addEventListener("input",renderTransactions));
 $("clearFilters").onclick=()=>{["transactionSearch","typeFilter","accountFilter","categoryFilter","transactionMonth"].forEach(id=>$(id).value="");renderTransactions();};

@@ -251,8 +251,14 @@ body.sheet-open{overflow:hidden}
 .account-grid .account-card .expense-text{color:#ffdde1}
 .account-mini{background:linear-gradient(180deg,color-mix(in srgb,var(--acc-dot,#e60012) 12%,var(--surface-2)),var(--surface-2) 55%);border-top:2px solid var(--acc-dot,#e60012)}
 .acc-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--acc-dot,#e60012);margin-right:6px;vertical-align:1px;box-shadow:0 0 0 1px rgba(255,255,255,.14)}
-.color-swatches{display:flex;flex-wrap:wrap;gap:9px;padding:3px 0 2px}
-.color-swatch{width:34px;height:34px;border-radius:50%;border:2px solid transparent;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18),0 3px 8px rgba(0,0,0,.18);cursor:pointer;padding:0}
+.color-groups{display:grid;gap:12px}
+.color-group{display:grid;gap:7px}
+.color-group-title{font-size:9px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.color-swatches{display:flex;flex-wrap:wrap;gap:7px}
+.color-option{display:flex;flex-direction:column;align-items:center;gap:4px;width:44px}
+.color-swatch{width:32px;height:32px;border-radius:50%;border:2px solid transparent;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18),0 3px 8px rgba(0,0,0,.18);cursor:pointer;padding:0}
 .color-swatch.active{border-color:var(--text);transform:scale(1.08)}
 .color-swatch:active{transform:scale(.96)}
-.color-note{font-size:9px;color:var(--muted);margin-top:7px}
+.color-swatch:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+.color-label{max-width:44px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-size:8px;line-height:1.15;color:var(--muted)}
+.color-note{font-size:9px;color:var(--muted);margin-top:9px}
