@@ -3,8 +3,8 @@
 const $ = id => document.getElementById(id);
 
 /* ---------- constants & storage ---------- */
-const APP_VERSION="v6";
-const LS = {theme:"ledgerly-theme-v2",alerts:"ledgerly-budget-alerts",cache:"ledgerly-cache-v2",outbox:"ledgerly-outbox-v1",failed:"ledgerly-failed-v1",lastSync:"ledgerly-last-sync",cardRem:"ledgerly-card-reminder",lastAcc:"ledgerly-last-account"};
+const APP_VERSION="v7";
+const LS = {theme:"ledgerly-theme-v2",alerts:"ledgerly-budget-alerts",cache:"ledgerly-cache-v2",outbox:"ledgerly-outbox-v1",failed:"ledgerly-failed-v1",lastSync:"ledgerly-last-sync",cardRem:"ledgerly-card-reminder",lastAcc:"ledgerly-last-account",accColors:"ledgerly-account-colors-v1"};
 const ENTITY_KEY = {transaction:"transactions",category:"categories",budget:"budgets",recurring:"recurring",account:"accounts",transfer:"transfers",goal:"goals"};
 const DATA_KEYS = Object.values(ENTITY_KEY);
 const DEFAULT_ACCOUNTS = ["Cash","GCash","Bank Account","Maya","Credit Card"];
@@ -15,6 +15,25 @@ const state = {page:"dashboard",charts:{},theme:localStorage.getItem(LS.theme)||
 DATA_KEYS.forEach(k => state[k] = []);
 let outbox = readLS(LS.outbox,[]);
 let failed = readLS(LS.failed,[]);
+let accountColors = readLS(LS.accColors,{});
+const ACCOUNT_PALETTE=[
+  {from:"#e60012",to:"#8a000c",name:"Red"},
+  {from:"#2457d6",to:"#132a63",name:"Blue"},
+  {from:"#0e9f6e",to:"#065f46",name:"Green"},
+  {from:"#7c3aed",to:"#42207f",name:"Violet"},
+  {from:"#e08a00",to:"#7a4700",name:"Amber"},
+  {from:"#0e93a8",to:"#064e5c",name:"Teal"},
+  {from:"#2b3240",to:"#0c1017",name:"Charcoal"}
+];
+const CREDIT_COLOR_INDEX=6;
+function accountColorIndex(a){
+  const saved=accountColors[a.id];
+  if(saved!==undefined&&ACCOUNT_PALETTE[Number(saved)])return Number(saved);
+  if(isCard(a))return CREDIT_COLOR_INDEX;
+  const i=state.accounts.findIndex(x=>x.id===a.id);
+  return (i<0?0:i)%6;
+}
+const accountColor = a => ACCOUNT_PALETTE[accountColorIndex(a)];
 const cached = readLS(LS.cache,null);
 if (cached) DATA_KEYS.forEach(k => { state[k] = Array.isArray(cached[k]) ? cached[k] : []; });
 const persistCache = () => writeLS(LS.cache,Object.fromEntries(DATA_KEYS.map(k => [k,state[k]])));
@@ -280,10 +299,10 @@ function totalBalance(){
   return state.accounts.reduce((a,acc)=>a+(isCard(acc)?-1:1)*accountBalance(acc),0);
 }
 function renderAccounts(){
-  $("accountGrid").innerHTML=state.accounts.map(a=>{const bal=accountBalance(a),card=isCard(a);
+  $("accountGrid").innerHTML=state.accounts.map(a=>{const bal=accountBalance(a),card=isCard(a),color=accountColor(a);
     const due=card&&Number(a.dueDay)>0?` · due day ${Number(a.dueDay)}`:"";
-    return `<article class="account-card"><div class="account-card-top"><span class="account-symbol">${card?"▤":"₱"}</span><span class="type-pill">${esc(a.kind||"Account")}</span></div><div class="account-name">${esc(a.name)}</div><div class="account-balance ${card?"expense-text":""}">${money(Math.abs(bal))}</div><div class="account-caption">${card?(bal>0?"Outstanding balance":"Credit balance"):"Available balance"}${due}</div><div class="account-card-foot"><span>Opening: ${money(a.openingBalance)}</span><button class="small-action" data-edit-account="${esc(a.id)}">${card?"Set balance & due day":"Set opening balance"}</button></div></article>`;}).join("")||'<div class="empty-state">No accounts configured.</div>';
-  $("dashboardAccounts").innerHTML=state.accounts.map(a=>{const bal=accountBalance(a),card=isCard(a);return `<div class="account-mini"><span class="account-mini-name">${esc(a.name)}</span><strong class="${card?"expense-text":""}">${money(Math.abs(bal))}</strong><small>${card?"Outstanding":"Available"}</small></div>`;}).join("");
+    return `<article class="account-card" style="--acc-from:${color.from};--acc-to:${color.to}"><div class="account-card-top"><span class="account-symbol">${card?"▤":"₱"}</span><span class="type-pill">${esc(a.kind||"Account")}</span></div><div class="account-name">${esc(a.name)}</div><div class="account-balance ${card?"expense-text":""}">${money(Math.abs(bal))}</div><div class="account-caption">${card?(bal>0?"Outstanding balance":"Credit balance"):"Available balance"}${due}</div><div class="account-card-foot"><span>Opening: ${money(a.openingBalance)}</span><button class="small-action" data-edit-account="${esc(a.id)}">${card?"Set balance & due day":"Set opening balance"}</button></div></article>`;}).join("")||'<div class="empty-state">No accounts configured.</div>';
+  $("dashboardAccounts").innerHTML=state.accounts.map(a=>{const bal=accountBalance(a),card=isCard(a),color=accountColor(a);return `<div class="account-mini" style="--acc-dot:${color.from}"><span class="account-mini-name"><i class="acc-dot"></i>${esc(a.name)}</span><strong class="${card?"expense-text":""}">${money(Math.abs(bal))}</strong><small>${card?"Outstanding":"Available"}</small></div>`;}).join("");
   const trs=[...state.transfers].sort((a,b)=>String(b.date).localeCompare(String(a.date)));
   $("transferRows").innerHTML=trs.slice(0,30).map(t=>`<tr><td>${fmtDate(t.date)}</td><td>${esc(t.fromAccount)}</td><td>${esc(t.toAccount)}</td><td>${esc(t.description||"—")}</td><td class="amount">${money(t.amount)}</td><td><div class="row-actions"><button class="small-action" data-edit-transfer="${esc(t.id)}">Edit</button><button class="small-action" data-delete-transfer="${esc(t.id)}">Delete</button></div></td></tr>`).join("");
   $("transferEmpty").classList.toggle("hidden",trs.length>0);
@@ -624,12 +643,18 @@ function recurringModal(existing={}){
   $("f_type").addEventListener("change",()=>{$("f_category").innerHTML=categoryOptions($("f_type").value,"");});
 }
 function accountModal(existing={}){
-  const card=isCard(existing);
+  const card=isCard(existing),colorIdx=accountColorIndex(existing);
+  const colorField=field("Card color","accColor",`<div class="color-swatches" id="accSwatches">${ACCOUNT_PALETTE.map((c,i)=>`<button type="button" class="color-swatch ${i===colorIdx?"active":""}" data-acc-color="${i}" aria-label="${c.name}" title="${c.name}" style="background:linear-gradient(135deg,${c.from},${c.to})"></button>`).join("")}</div><input type="hidden" id="f_accColor" name="accColor" value="${colorIdx}"><div class="color-note">Saved on this device</div>`,true);
   openModal(card?"Credit card settings":"Set opening balance",field("Account","name",`<input value="${esc(existing.name)}" disabled>`)+
    field(card?"Opening outstanding balance (PHP)":"Opening balance (PHP)","openingBalance",input("openingBalance",existing.openingBalance||0,"number",'step="0.01" inputmode="decimal" required'),!card)+
    (card?field("Payment due day of month","dueDay",input("dueDay",existing.dueDay||"","number",'min="1" max="31" step="1" inputmode="numeric" placeholder="e.g. 15"')):"")+
+   colorField+
    (card?`<div class="field full"><div class="helper-note">With a due day set, Ledgerly reminds you in the app within 5 days of the due date while a balance is outstanding.</div></div>`:""),
-   async d=>{save("account",{...existing,openingBalance:Number(d.openingBalance),dueDay:card&&d.dueDay?Number(d.dueDay):""},"Account saved.");closeModal();});
+   async d=>{
+    if(existing.id){accountColors[existing.id]=Number(d.accColor);writeLS(LS.accColors,accountColors);}
+    save("account",{...existing,openingBalance:Number(d.openingBalance),dueDay:card&&d.dueDay?Number(d.dueDay):""},"Account saved.");closeModal();});
+  const sw=$("accSwatches");
+  if(sw)sw.addEventListener("click",e=>{const b=e.target.closest("[data-acc-color]");if(!b)return;sw.querySelectorAll(".color-swatch").forEach(x=>x.classList.toggle("active",x===b));$("f_accColor").value=b.dataset.accColor;});
 }
 function categoryModal(existing={}){openModal(existing.id?"Edit category":"Add category",field("Type","type",select("type",["Income","Expense"],existing.type||"Expense"))+field("Name","name",input("name",existing.name||"","text","required"))+field("Color","color",input("color",existing.color||"#6879ed","color")),async d=>{save("category",{...existing,...d},"Category saved.");closeModal();});}
 function settingsModal(){
