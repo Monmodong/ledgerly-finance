@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=10">
+  <link rel="stylesheet" href="styles.css?v=11">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 </head>
 <body>
@@ -60,6 +60,26 @@
           <article class="summary-card"><div class="card-top"><span>Net cash flow</span><span class="card-icon"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg></span></div><div class="metric" id="netFlow">₱0.00</div><div class="metric-note">Income minus expenses</div></article>
         </div>
         <div id="cardReminders" class="alert-stack"></div>
+        <div class="dashboard-grid">
+          <article class="panel safe-spend-card">
+            <div class="panel-heading"><div><h3 id="safeTitle">Safe to spend</h3><p id="safeSub">Budget left after spending and bills still due.</p></div><span class="safe-badge" id="safeBadge">—</span></div>
+            <div class="safe-amount" id="safeAmount">—</div>
+            <div class="safe-caption" id="safeCaption">Set budgets to calculate this.</div>
+            <div class="progress safe-progress"><span id="safeProgress"></span></div>
+            <div class="safe-breakdown">
+              <div><span>Monthly budget</span><strong id="safeBudget">—</strong></div>
+              <div><span>Spent</span><strong id="safeSpent">—</strong></div>
+              <div><span>Bills due</span><strong id="safeBills">—</strong></div>
+              <div><span>Days left</span><strong id="safeDays">—</strong></div>
+            </div>
+            <p class="safe-note" id="safeNote"></p>
+            <button class="text-btn safe-link" data-goto="budgets">Open budgets →</button>
+          </article>
+          <article class="panel">
+            <div class="panel-heading"><div><h3>Budget snapshot</h3><p id="dashboardBudgetSub">This month's limits</p></div><button class="text-btn" data-goto="budgets">View all →</button></div>
+            <div id="dashboardBudgetList" class="dashboard-budget-list"></div>
+          </article>
+        </div>
         <article class="panel insight-card"><div class="panel-heading"><div><h3>AI money insight</h3><p>How your money moved this month</p></div><span class="insight-badge">AI</span></div><div class="insight-text" id="insightText"></div></article>
         <article class="panel account-overview"><div class="panel-heading"><div><h3>Account balances</h3><p>Available balances and credit-card outstanding amounts</p></div><button class="text-btn" data-goto="accounts">Manage accounts →</button></div><div id="dashboardAccounts" class="account-mini-grid"></div></article>
         <div class="dashboard-grid">
@@ -148,7 +168,7 @@
   <div class="scrim hidden" id="scrim"></div>
   <div id="printArea"></div>
   <div class="toast" id="toast"></div>
-  <script src="config.js"></script><script src="app.js?v=10"></script>
+  <script src="config.js"></script><script src="app.js?v=11"></script>
   <script>
     if ("serviceWorker" in navigator) {
       let refreshing = false;
@@ -158,7 +178,7 @@
         window.location.reload();
       });
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("sw.js?v=10", {updateViaCache: "none"}).then(reg => reg.update()).catch(console.error);
+        navigator.serviceWorker.register("sw.js?v=11", {updateViaCache: "none"}).then(reg => reg.update()).catch(console.error);
       });
     }
   </script>
