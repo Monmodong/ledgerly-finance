@@ -3,7 +3,7 @@
 const $ = id => document.getElementById(id);
 
 /* ---------- constants & storage ---------- */
-const APP_VERSION="v10";
+const APP_VERSION="v11";
 const LS = {theme:"ledgerly-theme-v2",alerts:"ledgerly-budget-alerts",cache:"ledgerly-cache-v2",outbox:"ledgerly-outbox-v1",failed:"ledgerly-failed-v1",lastSync:"ledgerly-last-sync",cardRem:"ledgerly-card-reminder",lastAcc:"ledgerly-last-account",accColors:"ledgerly-account-colors-v1"};
 const ENTITY_KEY = {transaction:"transactions",category:"categories",budget:"budgets",recurring:"recurring",account:"accounts",transfer:"transfers",goal:"goals"};
 const DATA_KEYS = Object.values(ENTITY_KEY);
@@ -437,7 +437,7 @@ function moneyInsight(rows,m){
 function renderDashboard(){
   const m=$("dashMonth").value||monthNow();$("dashMonth").value=m;syncMonthLabels();const rows=monthTx(m),inc=sum(rows,"Income"),exp=sum(rows,"Expense");
   $("totalBalance").textContent=money(totalBalance());$("totalIncome").textContent=money(inc);$("totalExpense").textContent=money(exp);$("netFlow").textContent=money(inc-exp);
-  const ins=$("insightText");if(ins)ins.innerHTML=moneyInsight(rows,m);
+  const ins=$("insightText");if(ins)ins.innerHTML=moneyInsight(rows,m);renderDashboardBudget(rows,m);
   const days=new Date(Number(m.slice(0,4)),Number(m.slice(5,7)),0).getDate(),labels=Array.from({length:days},(_,i)=>String(i+1));
   const byDay=type=>labels.map((_,i)=>rows.filter(t=>t.type===type&&Number(String(t.date).slice(8,10))===i+1).reduce((a,t)=>a+Number(t.amount),0));
   const palette=chartPalette();
@@ -448,6 +448,66 @@ function renderDashboard(){
   const recent=[...state.transactions].sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,6);
   $("recentRows").innerHTML=recent.map(transactionRow).join("")||'<tr><td colspan="5" class="empty-state">No transactions recorded yet.</td></tr>';
   $("recentCards").innerHTML=recent.map(recentCard).join("")||'<div class="empty-state">No transactions recorded yet.</div>';
+}
+function addRecurringInterval(dateStr,freq){
+  const d=new Date(dateStr+"T00:00:00");
+  if(isNaN(d))return "";
+  if(freq==="Daily")d.setDate(d.getDate()+1);
+  else if(freq==="Weekly")d.setDate(d.getDate()+7);
+  else if(freq==="Monthly")d.setMonth(d.getMonth()+1);
+  else if(freq==="Yearly")d.setFullYear(d.getFullYear()+1);
+  else return "";
+  return ymd(d);
+}
+function upcomingBills(m){
+  if(m<monthNow())return {total:0,count:0};
+  const [y,mo]=m.split("-").map(Number),start=m+"-01",end=m+"-"+pad(new Date(y,mo,0).getDate()),cutoff=m===monthNow()?today():"";
+  let total=0,count=0;
+  state.recurring.forEach(r=>{
+    const active=r.active===true||String(r.active).toLowerCase()==="true";
+    if(!active||r.type!=="Expense"||!r.nextDate||!r.frequency)return;
+    let d=toYmd(r.nextDate),guard=0;
+    if(!d)return;
+    while(d<start&&guard++<240){d=addRecurringInterval(d,r.frequency);if(!d)break;}
+    while(d&&d<=end&&guard++<400){
+      if(!cutoff||d>cutoff){total+=Number(r.amount)||0;count++;}
+      d=addRecurringInterval(d,r.frequency);
+    }
+  });
+  return {total,count};
+}
+function renderDashboardBudget(rows,m){
+  const expenses=rows.filter(t=>t.type==="Expense"),budgets=effectiveBudgets(m);
+  const spentMap=new Map();
+  expenses.forEach(t=>spentMap.set(t.category,(spentMap.get(t.category)||0)+Number(t.amount||0)));
+  const items=budgets.map(b=>{const spent=spentMap.get(b.category)||0,limit=Number(b.limit)||0;return {...b,spent,limit,pct:limit?spent/limit*100:0};});
+  const totalLimit=items.reduce((a,b)=>a+b.limit,0),totalSpent=expenses.reduce((a,t)=>a+Number(t.amount||0),0);
+  const bills=upcomingBills(m),safe=totalLimit-totalSpent-bills.total;
+  const [y,mo]=m.split("-").map(Number),lastDay=new Date(y,mo,0).getDate(),now=monthNow();
+  let daysLeft=0;
+  if(m===now)daysLeft=Math.max(0,lastDay-Number(today().slice(8,10))+1);
+  else if(m>now)daysLeft=lastDay;
+  const daily=daysLeft>0&&safe>0?safe/daysLeft:0;
+  const hasBudget=totalLimit>0,over=safe<0;
+  const badge=$("safeBadge"),amount=$("safeAmount"),progress=$("safeProgress"),bar=progress.parentElement;
+  $("safeTitle").textContent=hasBudget?(m<now?"Month result":m>now?"Projected safe to spend":"Safe to spend"):"Safe to spend";
+  $("safeSub").textContent=hasBudget?(m<now?"How the month finished against budget.":m>now?`What remains after scheduled bills in ${monthLabel(m)}.`:"Budget left after spending and bills still due."):"Set budgets to calculate how much is safe to spend.";
+  $("safeAmount").textContent=hasBudget?money(safe):"—";
+  $("safeCaption").textContent=hasBudget?`${over?"over":"left"} for ${monthLabel(m)}`:`No budget plan for ${monthLabel(m)}`;
+  $("safeBudget").textContent=money(totalLimit);$("safeSpent").textContent=money(totalSpent);
+  $("safeBills").textContent=bills.count?money(bills.total):"None";
+  $("safeDays").textContent=m<now?"Closed":String(daysLeft);
+  $("safeNote").textContent=hasBudget?(over?`Spending and remaining bills are ${money(-safe)} over the budget plan.`:(m<now?`Month closed with ${money(safe)} unspent.`:(daysLeft>0?`${money(daily)} per day for ${daysLeft} remaining day${daysLeft===1?"":"s"}${bills.count?`, after ${bills.count} bill${bills.count===1?"":"s"} totaling ${money(bills.total)}`:""}.`:`${money(safe)} left in the plan.`))):"Add category budgets and this card will compare your plan with actual spending and upcoming bills.";
+  amount.classList.toggle("negative",hasBudget&&over);
+  badge.textContent=hasBudget?(over?"Over plan":"On track"):"No budgets";
+  badge.className="safe-badge"+(hasBudget?(over?" over":" ok"):"");
+  const usedPct=hasBudget?Math.min(100,(totalSpent+bills.total)/totalLimit*100):0;
+  progress.style.width=usedPct+"%";
+  bar.classList.toggle("over",hasBudget&&(totalSpent+bills.total)>totalLimit);
+  const sorted=[...items].sort((a,b)=>b.pct-a.pct||String(a.category).localeCompare(String(b.category))),top=sorted.slice(0,5);
+  const showMore=sorted.length>top.length?`<div class="dash-budget-more">+${sorted.length-top.length} more budget${sorted.length-top.length===1?"":"s"}</div>`:"";
+  $("dashboardBudgetSub").textContent=items.length?`${money(totalSpent)} spent of ${money(totalLimit)} budgeted${items.some(b=>b.pct>100)?` · ${items.filter(b=>b.pct>100).length} over`:""}`:`No budgets set for ${monthLabel(m)}.`;
+  $("dashboardBudgetList").innerHTML=top.map(b=>`<div class="dash-budget-item"><div class="dash-budget-head"><span>${esc(b.category)}</span><strong>${money(b.spent)} <small>of ${money(b.limit)}</small></strong></div><div class="progress ${b.pct>100?"over":""}"><span style="width:${Math.min(b.pct,100)}%"></span></div><div class="dash-budget-foot"><span>${Math.round(b.pct)}% used</span><span>${b.pct>100?money(b.spent-b.limit)+" over":money(b.limit-b.spent)+" left"}</span></div></div>`).join("")+showMore||'<div class="empty-state">No budgets for this month yet. Set one to track progress here.</div>';
 }
 function recentCard(t){
   return `<button type="button" class="recent-row" data-edit-tx="${esc(t.id)}"><span class="recent-main"><strong>${esc(t.description||t.category)}</strong><small>${esc(t.category)} · ${esc(t.account)}</small></span><span class="recent-side"><strong class="amount ${t.type.toLowerCase()}">${t.type==="Income"?"+":"−"}${money(t.amount)}</strong><small>${fmtDate(t.date)}</small></span></button>`;

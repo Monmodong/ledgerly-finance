@@ -263,3 +263,26 @@ body.sheet-open{overflow:hidden}
 .color-label{max-width:44px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-size:8px;line-height:1.15;color:var(--muted)}
 .color-note{font-size:9px;color:var(--muted);margin-top:9px}
 .budget-source{font-size:10px;line-height:1.5;color:var(--muted);font-weight:400;margin-top:3px}
+.safe-spend-card{background:linear-gradient(135deg,color-mix(in srgb,var(--primary) 7%,var(--surface)),var(--surface) 62%)}
+.safe-badge{font-size:10px;font-weight:700;color:var(--muted);background:var(--surface-2);padding:6px 9px;border-radius:999px;white-space:nowrap}
+.safe-badge.ok{color:var(--green);background:color-mix(in srgb,var(--green) 12%,var(--surface))}
+.safe-badge.over{color:var(--red);background:color-mix(in srgb,var(--red) 12%,var(--surface))}
+.safe-amount{font-family:var(--font-ui);font-size:34px;font-weight:800;letter-spacing:-.055em;line-height:1.1;margin:2px 0 4px;overflow-wrap:anywhere}
+.safe-amount.negative{color:var(--red)}
+.safe-caption{color:var(--muted);font-size:11px}
+.safe-progress{margin:16px 0 14px;height:7px}
+.safe-progress span{transition:width .3s ease}
+.safe-breakdown{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.safe-breakdown span{display:block;color:var(--muted);font-size:9px;text-transform:uppercase;letter-spacing:.04em;margin-bottom:3px}
+.safe-breakdown strong{font-family:var(--font-ui);font-size:12px;letter-spacing:-.02em}
+.safe-note{color:var(--muted);font-size:11px;line-height:1.6;margin:14px 0 0;min-height:18px}
+.safe-link{margin-top:8px;padding:0}
+.dashboard-budget-list{display:grid;gap:13px}
+.dash-budget-head{display:flex;justify-content:space-between;gap:10px;align-items:baseline;font-size:11px}
+.dash-budget-head span{font-weight:600;min-width:0;overflow-wrap:anywhere}
+.dash-budget-head strong{font-size:11px;white-space:nowrap}
+.dash-budget-head strong small{font-weight:400;color:var(--muted)}
+.dash-budget-item .progress{margin-top:7px;height:6px}
+.dash-budget-foot{display:flex;justify-content:space-between;gap:8px;color:var(--muted);font-size:9px;margin-top:5px}
+.dash-budget-more{color:var(--muted);font-size:10px;text-align:center;padding-top:2px}
+@media(max-width:760px){.safe-amount{font-size:28px}.safe-breakdown{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.safe-spend-card .panel-heading{margin-bottom:12px}}
