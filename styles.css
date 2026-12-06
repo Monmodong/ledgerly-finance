@@ -286,3 +286,32 @@ body.sheet-open{overflow:hidden}
 .dash-budget-foot{display:flex;justify-content:space-between;gap:8px;color:var(--muted);font-size:9px;margin-top:5px}
 .dash-budget-more{color:var(--muted);font-size:10px;text-align:center;padding-top:2px}
 @media(max-width:760px){.safe-amount{font-size:28px}.safe-breakdown{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.safe-spend-card .panel-heading{margin-bottom:12px}}
+.location-input{display:flex;gap:8px;align-items:stretch}
+.location-input input{flex:1;min-width:0}
+.location-input .secondary-btn{flex:0 0 auto;white-space:nowrap}
+.location-status a{color:var(--primary);font-weight:700}
+.debt-summary-grid{margin-bottom:17px}
+.debt-guide{padding:14px 17px;margin-bottom:17px}
+.debt-guide .helper-note{margin:0}
+.debt-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
+.debt-card{background:var(--surface);border:1px solid var(--line);border-radius:7px;padding:19px;box-shadow:var(--shadow)}
+.debt-card .budget-head{align-items:flex-start}
+.debt-meta{color:var(--muted);font-size:10px;margin-top:4px;line-height:1.5}
+.debt-amount{font-family:var(--font-mono);font-size:23px;font-weight:700;letter-spacing:-.05em;margin:16px 0 9px;overflow-wrap:anywhere}
+.debt-amount small{font-family:var(--font-ui);font-size:10px;font-weight:400;letter-spacing:0;color:var(--muted)}
+.debt-card .progress{height:7px}
+.debt-detail{display:grid;gap:6px;color:var(--muted);font-size:10.5px;line-height:1.55;margin-top:11px}
+.debt-detail .tx-note{margin-top:2px}
+.debt-pay{width:100%;margin-top:14px}
+.insight-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:2px 0 14px}
+.insight-tile{background:var(--surface-2);border:1px solid var(--line);border-top:3px solid var(--muted);border-radius:6px;padding:11px 12px;min-width:0}
+.insight-tile.good{border-top-color:var(--green)}
+.insight-tile.warn{border-top-color:#d99a2b}
+.insight-tile.critical{border-top-color:var(--red)}
+.insight-kicker{display:block;font-family:var(--font-mono);font-size:8px;letter-spacing:.08em;color:var(--muted);margin-bottom:6px}
+.insight-tile strong{display:block;font-size:12px;line-height:1.35;overflow-wrap:anywhere}
+.insight-tile small{display:block;color:var(--muted);font-size:10px;line-height:1.45;margin-top:5px;overflow-wrap:anywhere}
+.insight-summary{margin:0!important;font-size:12px;line-height:1.7}
+@media(max-width:1100px){.insight-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.debt-grid{grid-template-columns:1fr}}
+@media(max-width:760px){.debt-grid{grid-template-columns:1fr}.insight-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.debt-summary-grid{margin-bottom:12px}.debt-card{padding:15px}.location-input{flex-wrap:wrap}.location-input .secondary-btn{width:100%}}
+@media(max-width:390px){.insight-grid{grid-template-columns:1fr}}

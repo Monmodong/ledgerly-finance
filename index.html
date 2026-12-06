@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=11">
+  <link rel="stylesheet" href="styles.css?v=12">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 </head>
 <body>
@@ -29,6 +29,7 @@
         <button class="nav-item" data-page="accounts"><span class="nav-ico"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="2.5" y="5.5" width="19" height="13" rx="2.2"/><path d="M2.5 9.5h19M16 14.5h2.5"/></svg></span> Accounts</button>
         <button class="nav-item" data-page="budgets"><span class="nav-ico"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.2A9 9 0 0 1 20.8 9H15z"/></svg></span> Budgets</button>
         <button class="nav-item" data-page="goals"><span class="nav-ico"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/></svg></span> Goals</button>
+        <button class="nav-item" data-page="debts"><span class="nav-ico"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v18M6 8h12M8 8l-3 6h6zM16 8l3 6h-6z"/></svg></span> Debts</button>
         <button class="nav-item" data-page="recurring"><span class="nav-ico"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></span> Recurring</button>
         <button class="nav-item" data-page="reports"><span class="nav-ico"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 20V11M12 20V4M19 20v-6M3 20h18"/></svg></span> Reports</button>
         <button class="nav-item" data-page="categories"><span class="nav-ico"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20.6 13.4 12.4 21.6a2 2 0 0 1-2.8 0L3 14.9V3h11.9l5.7 5.7a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.3"/></svg></span> Categories</button>
@@ -69,7 +70,7 @@
             <div class="safe-breakdown">
               <div><span>Monthly budget</span><strong id="safeBudget">—</strong></div>
               <div><span>Spent</span><strong id="safeSpent">—</strong></div>
-              <div><span>Bills due</span><strong id="safeBills">—</strong></div>
+              <div><span>Bills &amp; debt</span><strong id="safeBills">—</strong></div>
               <div><span>Days left</span><strong id="safeDays">—</strong></div>
             </div>
             <p class="safe-note" id="safeNote"></p>
@@ -90,7 +91,7 @@
       </section>
 
       <section class="page" id="page-transactions">
-        <div class="toolbar"><div class="filters"><input id="transactionSearch" type="search" placeholder="Search description, notes…"><select id="typeFilter"><option value="">All types</option><option>Income</option><option>Expense</option></select><select id="accountFilter"><option value="">All accounts</option></select><select id="categoryFilter"><option value="">All categories</option></select><div class="month-field"><input id="transactionMonth" type="month" aria-label="Filter by month"><span class="month-short" id="transactionMonthShort">Month</span><span class="month-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M8 3v4M16 3v4M3.5 9.5h17"/></svg></span></div><button class="secondary-btn" id="clearFilters" type="button">Clear</button></div><button class="primary-btn" id="addTransaction">＋ Add transaction</button></div>
+        <div class="toolbar"><div class="filters"><input id="transactionSearch" type="search" placeholder="Search description, notes, location…"><select id="typeFilter"><option value="">All types</option><option>Income</option><option>Expense</option></select><select id="accountFilter"><option value="">All accounts</option></select><select id="categoryFilter"><option value="">All categories</option></select><div class="month-field"><input id="transactionMonth" type="month" aria-label="Filter by month"><span class="month-short" id="transactionMonthShort">Month</span><span class="month-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M8 3v4M16 3v4M3.5 9.5h17"/></svg></span></div><button class="secondary-btn" id="clearFilters" type="button">Clear</button></div><button class="primary-btn" id="addTransaction">＋ Add transaction</button></div>
         <p class="swipe-hint">Tap an entry to edit · swipe left for Edit / Delete</p><p class="helper-note tx-count" id="transactionCount"></p>
         <article class="panel"><div id="transactionCards" class="tx-cards"></div><div class="table-wrap tx-table"><table><thead><tr><th>TRANSACTION</th><th>CATEGORY</th><th>ACCOUNT</th><th>DATE</th><th>AMOUNT</th><th>ACTIONS</th></tr></thead><tbody id="transactionRows"></tbody></table></div><div class="empty-state hidden" id="transactionEmpty">No transactions match your filters.</div></article>
       </section>
@@ -106,12 +107,24 @@
         <div class="goal-grid" id="goalList"></div>
       </section>
 
+      <section class="page" id="page-debts">
+        <div class="section-intro"><div><h2>Debt payoff</h2><p id="debtSummarySub">Track balances, minimum payments, and payoff progress.</p></div><button class="primary-btn" id="addDebt">＋ Add debt</button></div>
+        <div class="summary-grid debt-summary-grid">
+          <article class="summary-card"><div class="card-top"><span>Total debt</span><span class="card-icon expense-icon"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v18M6 8h12M8 8l-3 6h6zM16 8l3 6h-6z"/></svg></span></div><div class="metric expense-text" id="debtTotal">₱0.00</div><div class="metric-note">Outstanding balance</div></article>
+          <article class="summary-card"><div class="card-top"><span>Monthly minimum</span><span class="card-icon"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 18h16M6 14h12M8 10h8M10 6h4"/></svg></span></div><div class="metric" id="debtMinimum">₱0.00</div><div class="metric-note">Across active debts</div></article>
+          <article class="summary-card"><div class="card-top"><span>Weighted APR</span><span class="card-icon"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 19 19 4M7 4h.01M17 19h.01"/><circle cx="7" cy="4" r="2"/><circle cx="17" cy="19" r="2"/></svg></span></div><div class="metric" id="debtApr">0.00%</div><div class="metric-note">By outstanding balance</div></article>
+          <article class="summary-card"><div class="card-top"><span>Next due</span><span class="card-icon"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M8 3v4M16 3v4M3.5 9.5h17"/></svg></span></div><div class="metric" id="debtNextDue">—</div><div class="metric-note">Earliest due date</div></article>
+        </div>
+        <article class="panel debt-guide"><div class="helper-note">Payments reduce the tracked balance. Check “Also add an expense transaction” when the payment should leave an account; otherwise it stays tracking-only. Interest is not added automatically.</div></article>
+        <div class="debt-grid" id="debtList"></div>
+      </section>
+
       <section class="page" id="page-accounts">
         <div class="section-intro"><div><h2>Your accounts</h2><p>Set opening balances and track account-level activity.</p></div><button class="primary-btn" id="accountTransfer">⇄ Transfer funds</button></div>
         <div id="cardRemindersAccounts" class="alert-stack"></div>
         <div id="accountGrid" class="account-grid"></div>
         <article class="panel"><div class="panel-heading"><div><h3>Recent transfers</h3><p>Internal movements between your accounts; excluded from income and expenses.</p></div></div><div class="table-wrap"><table><thead><tr><th>DATE</th><th>FROM</th><th>TO</th><th>DESCRIPTION</th><th>AMOUNT</th><th>ACTIONS</th></tr></thead><tbody id="transferRows"></tbody></table></div><div class="empty-state hidden" id="transferEmpty">No transfers recorded yet.</div></article>
-        <article class="panel backup-panel"><div class="panel-heading"><div><h3>Backup & restore</h3><p>Download a complete copy of your Ledgerly data or restore from a backup JSON file.</p></div></div><div class="backup-actions"><button class="secondary-btn" id="backupExport">↓ Download backup</button><button class="secondary-btn" id="backupImportBtn">↑ Restore backup</button><input type="file" id="backupFile" accept="application/json,.json" hidden></div><p class="helper-note">Restore replaces the current transactions, categories, budgets, recurring schedules, transfers, and account settings. Export a backup first. Do not share backup files; they contain your financial records.</p></article>
+        <article class="panel backup-panel"><div class="panel-heading"><div><h3>Backup & restore</h3><p>Download a complete copy of your Ledgerly data or restore from a backup JSON file.</p></div></div><div class="backup-actions"><button class="secondary-btn" id="backupExport">↓ Download backup</button><button class="secondary-btn" id="backupImportBtn">↑ Restore backup</button><input type="file" id="backupFile" accept="application/json,.json" hidden></div><p class="helper-note">Restore replaces the current transactions, categories, budgets, goals, debts, recurring schedules, transfers, and account settings. Export a backup first. Do not share backup files; they contain your financial records.</p></article>
       </section>
 
       <section class="page" id="page-recurring">
@@ -153,6 +166,7 @@
       <div class="more-grid">
         <button class="more-tile" data-page="budgets"><span><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.2A9 9 0 0 1 20.8 9H15z"/></svg></span><strong>Budgets</strong><small>Monthly limits</small></button>
         <button class="more-tile" data-page="goals"><span><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/></svg></span><strong>Goals</strong><small>Savings targets</small></button>
+        <button class="more-tile" data-page="debts"><span><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v18M6 8h12M8 8l-3 6h6zM16 8l3 6h-6z"/></svg></span><strong>Debts</strong><small>Payoff tracker</small></button>
         <button class="more-tile" data-page="recurring"><span><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></span><strong>Recurring</strong><small>Schedules</small></button>
         <button class="more-tile" data-page="reports"><span><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 20V11M12 20V4M19 20v-6M3 20h18"/></svg></span><strong>Reports</strong><small>Trends</small></button>
         <button class="more-tile" data-page="categories"><span><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20.6 13.4 12.4 21.6a2 2 0 0 1-2.8 0L3 14.9V3h11.9l5.7 5.7a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.3"/></svg></span><strong>Categories</strong><small>Labels</small></button>
@@ -168,7 +182,7 @@
   <div class="scrim hidden" id="scrim"></div>
   <div id="printArea"></div>
   <div class="toast" id="toast"></div>
-  <script src="config.js"></script><script src="app.js?v=11"></script>
+  <script src="config.js"></script><script src="app.js?v=12"></script>
   <script>
     if ("serviceWorker" in navigator) {
       let refreshing = false;
@@ -178,7 +192,7 @@
         window.location.reload();
       });
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("sw.js?v=11", {updateViaCache: "none"}).then(reg => reg.update()).catch(console.error);
+        navigator.serviceWorker.register("sw.js?v=12", {updateViaCache: "none"}).then(reg => reg.update()).catch(console.error);
       });
     }
   </script>
