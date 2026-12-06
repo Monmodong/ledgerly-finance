@@ -3,7 +3,7 @@
 const $ = id => document.getElementById(id);
 
 /* ---------- constants & storage ---------- */
-const APP_VERSION="v9";
+const APP_VERSION="v10";
 const LS = {theme:"ledgerly-theme-v2",alerts:"ledgerly-budget-alerts",cache:"ledgerly-cache-v2",outbox:"ledgerly-outbox-v1",failed:"ledgerly-failed-v1",lastSync:"ledgerly-last-sync",cardRem:"ledgerly-card-reminder",lastAcc:"ledgerly-last-account",accColors:"ledgerly-account-colors-v1"};
 const ENTITY_KEY = {transaction:"transactions",category:"categories",budget:"budgets",recurring:"recurring",account:"accounts",transfer:"transfers",goal:"goals"};
 const DATA_KEYS = Object.values(ENTITY_KEY);
@@ -11,7 +11,7 @@ const DEFAULT_ACCOUNTS = ["Cash","GCash","Bank Account","Maya","Credit Card"];
 const readLS = (k,f) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : f; } catch { return f; } };
 const writeLS = (k,v) => { try { localStorage.setItem(k,JSON.stringify(v)); return true; } catch { return false; } };
 
-const state = {page:"dashboard",charts:{},theme:localStorage.getItem(LS.theme)||"dark",online:null,syncing:false,lastSync:localStorage.getItem(LS.lastSync)||""};
+const state = {page:"dashboard",charts:{},theme:localStorage.getItem(LS.theme)||"dark",online:null,syncing:false,backendVersion:"",backendChecked:false,lastSync:localStorage.getItem(LS.lastSync)||""};
 DATA_KEYS.forEach(k => state[k] = []);
 let outbox = readLS(LS.outbox,[]);
 let failed = readLS(LS.failed,[]);
@@ -165,7 +165,7 @@ function api(action,payload={}) {
     if(!navigator.onLine) return reject(apiError("You're offline.",true));
     const cb="ledgerly_cb_"+Date.now()+"_"+Math.floor(Math.random()*100000);
     const timer=setTimeout(()=>{delete window[cb];reject(apiError("Google Sheets did not respond. Check your connection or the deployment URL.",true));},20000);
-    window[cb]=res=>{clearTimeout(timer);delete window[cb];if(res&&res.ok)resolve(res.data);else reject(apiError(res?.error||"API request failed.",false));};
+    window[cb]=res=>{clearTimeout(timer);delete window[cb];if(res&&res.ok)resolve(res.data);else{let msg=res?.error||"API request failed.";if(/invalid record type/i.test(msg))msg="Backend is outdated. Update Code.gs, redeploy the Web App, then update config.js.";reject(apiError(msg,false));}};
     const params=new URLSearchParams({action,callback:cb});
     if(Object.keys(payload).length) params.set("payload",JSON.stringify(payload));
     const script=document.createElement("script");script.src=url+(url.includes("?")?"&":"?")+params.toString();
@@ -248,7 +248,7 @@ async function sync({silent=false}={}){
     if(f.busy) return;
     if(!f.ok){ if(f.error&&!f.network&&!silent) toast(f.error.message); return; }
     await api("processRecurring");
-    const d=await api("getAll");
+    const d=await api("getAll");state.backendVersion=typeof d._version==="string"?d._version:"";state.backendChecked=true;
     const merged={};DATA_KEYS.forEach(k=>merged[k]=Array.isArray(d[k])?d[k]:[]);
     outbox.forEach(op=>applyOp(merged,op));        // keep anything queued while we were fetching
     normalizeDates(merged);
@@ -353,9 +353,19 @@ function renderCardReminders(){
 }
 
 /* ---------- budgets ---------- */
+function effectiveBudgets(m){
+  const latest=new Map();
+  state.budgets.forEach(b=>{
+    if(!b.month||!b.category||b.month>m)return;
+    const cur=latest.get(b.category);
+    if(!cur||b.month>=cur.month)latest.set(b.category,b);
+  });
+  return [...latest.values()].sort((a,b)=>String(a.category).localeCompare(String(b.category)));
+}
+function effectiveBudgetFor(m,category){return effectiveBudgets(m).find(b=>b.category===category)||null;}
 function budgetAlerts(){
   const m=monthNow(),expenses=monthTx(m).filter(t=>t.type==="Expense");
-  const alerts=state.budgets.filter(b=>b.month===m).map(b=>{const spent=expenses.filter(t=>t.category===b.category).reduce((a,t)=>a+Number(t.amount),0),pct=b.limit?spent/b.limit*100:0;return {...b,spent,pct};}).filter(b=>b.pct>=80).sort((a,b)=>b.pct-a.pct);
+  const alerts=effectiveBudgets(m).map(b=>{const spent=expenses.filter(t=>t.category===b.category).reduce((a,t)=>a+Number(t.amount),0),pct=b.limit?spent/b.limit*100:0;return {...b,spent,pct};}).filter(b=>b.pct>=80).sort((a,b)=>b.pct-a.pct);
   $("budgetAlertSummary").innerHTML=alerts.map(a=>`<div class="budget-alert ${a.pct>=100?"critical":""}"><div><strong>${a.pct>=100?"Budget exceeded":"Budget warning"}: ${esc(a.category)}</strong><span>${Math.round(a.pct)}% used · ${money(a.spent)} of ${money(a.limit)}</span></div></div>`).join("");
   const signature=alerts.map(a=>a.id+":"+Math.floor(a.pct>=100?100:80)).join("|");
   if(signature&&localStorage.getItem(LS.alerts)!==signature){const critical=alerts.some(a=>a.pct>=100);toast(critical?"A monthly budget has reached or exceeded 100%.":"A monthly budget has reached 80%.");}
@@ -365,7 +375,11 @@ function renderBudgets(){
   budgetAlerts();const bm=$("budgetMonth");if(bm&&!bm.value)bm.value=monthNow();
   const m=(bm&&bm.value)||monthNow(),expenses=monthTx(m).filter(t=>t.type==="Expense");
   syncMonthLabels();
-  $("budgetList").innerHTML=state.budgets.filter(b=>b.month===m).map(b=>{const spent=expenses.filter(t=>t.category===b.category).reduce((a,t)=>a+Number(t.amount),0),pct=b.limit?spent/b.limit*100:0;return `<article class="budget-card"><div class="budget-head"><strong>${esc(b.category)}</strong><div class="row-actions"><button class="small-action" data-edit-budget="${esc(b.id)}">Edit</button><button class="small-action" data-delete-budget="${esc(b.id)}">Delete</button></div></div><div class="budget-numbers"><span>${money(spent)} spent</span><strong>${money(b.limit)} limit</strong></div><div class="progress ${pct>100?"over":""}"><span style="width:${Math.min(pct,100)}%"></span></div><div class="budget-foot"><span>${Math.round(pct)}% used</span><span>${money(Math.max(0,Number(b.limit)-spent))} remaining</span></div></article>`;}).join("")||'<article class="panel empty-state">No budgets for this month. Create a budget to start tracking spending limits.</article>';
+  const rows=effectiveBudgets(m);
+  $("budgetList").innerHTML=rows.map(b=>{const spent=expenses.filter(t=>t.category===b.category).reduce((a,t)=>a+Number(t.amount),0),pct=b.limit?spent/b.limit*100:0;
+    const source=b.month!==m?`<div class="budget-source">Recurring from ${monthLabel(b.month)}</div>`:"";
+    return `<article class="budget-card"><div class="budget-head"><div><strong>${esc(b.category)}</strong>${source}</div><div class="row-actions"><button class="small-action" data-edit-budget="${esc(b.id)}">Edit</button><button class="small-action" data-delete-budget="${esc(b.id)}">Delete</button></div></div><div class="budget-numbers"><span>${money(spent)} spent</span><strong>${money(b.limit)} limit</strong></div><div class="progress ${pct>100?"over":""}"><span style="width:${Math.min(pct,100)}%"></span></div><div class="budget-foot"><span>${Math.round(pct)}% used</span><span>${money(Math.max(0,Number(b.limit)-spent))} remaining</span></div></article>`;
+  }).join("")||'<article class="panel empty-state">No budgets for this month. Create a budget to start tracking spending limits.</article>';
 }
 
 /* ---------- goals ---------- */
@@ -413,7 +427,7 @@ function moneyInsight(rows,m){
   if(topInc)bits.push(`Income came mainly from <strong>${esc(topInc[0])}</strong> (${money(topInc[1])}).`);
   const prevExp=sum(monthTx(addMonths(m,-1)),"Expense");
   if(prevExp>0){const d=(exp-prevExp)/prevExp*100;bits.push(`Spending is <strong>${Math.abs(d).toFixed(0)}% ${d>=0?"higher":"lower"}</strong> than last month.`);}
-  const mb=state.budgets.filter(b=>b.month===m);
+  const mb=effectiveBudgets(m);
   if(mb.length){
     const over=mb.filter(b=>rows.filter(t=>t.type==="Expense"&&t.category===b.category).reduce((a,t)=>a+Number(t.amount||0),0)>Number(b.limit));
     bits.push(over.length?`<span class="insight-warn">Budget alert:</span> ${over.map(b=>esc(b.category)).join(", ")} ${over.length===1?"is":"are"} over the limit.`:`All ${mb.length} category budget${mb.length===1?" is":"s are"} within limits.`);
@@ -470,11 +484,11 @@ function renderRecurring(){
   $("recurringEmpty").classList.toggle("hidden",state.recurring.length>0);
 }
 function renderCategories(){
-  const m=($("budgetMonth")?.value)||monthNow();
+  const m=($("budgetMonth")?.value)||monthNow(),budgets=effectiveBudgets(m);
   for(const type of ["Income","Expense"]){
     const target=$(type==="Income"?"incomeCategories":"expenseCategories");
     target.innerHTML=state.categories.filter(c=>c.type===type).map(c=>{
-      const bud=type==="Expense"?state.budgets.find(b=>b.month===m&&b.category===c.name):null;
+      const bud=type==="Expense"?budgets.find(b=>b.category===c.name):null;
       const budgetNote=bud?` <span class="cat-budget">${money(bud.limit)}/mo</span>`:"";
       const budgetBtn=type==="Expense"?`<button class="small-action" data-set-budget="${esc(c.name)}">${bud?"Edit budget":"Set budget"}</button>`:"";
       return `<div class="category-row"><span><i class="legend-dot" style="display:inline-block;background:${esc(c.color||"#8290a8")};margin-right:9px"></i>${esc(c.name)}${budgetNote}</span><div class="row-actions">${budgetBtn}<button class="small-action" data-edit-cat="${esc(c.id)}">Edit</button><button class="small-action" data-delete-cat="${esc(c.id)}">Delete</button></div></div>`;
@@ -655,10 +669,11 @@ function budgetModal(existing={}){
   const cats=state.categories.filter(c=>c.type==="Expense").map(c=>c.name);
   if(!cats.length){toast("Add an expense category first, then set a budget.");return;}
   const month=existing.month||$("budgetMonth")?.value||monthNow();
-  openModal(existing.id?"Edit budget":"Create monthly budget",
-    field("Month","month",input("month",month,"month","required"))+
+  openModal(existing.id?"Edit budget":"Set monthly budget",
+    field("Start month","month",input("month",month,"month","required"))+
     field("Category","category",select("category",cats,existing.category||cats[0]))+
-    field("Budget limit (PHP)","limit",input("limit",existing.limit||"","number",'min="0.01" step="0.01" inputmode="decimal" required'),true),
+    field("Budget limit (PHP)","limit",input("limit",existing.limit||"","number",'min="0.01" step="0.01" inputmode="decimal" required'),true)+
+    `<div class="field full"><div class="helper-note">This limit repeats every month from the start month. To use a different limit later, add a new budget for that month.</div></div>`,
     async d=>{save("budget",{...existing,...d,limit:Number(d.limit)},"Budget saved.");closeModal();});
 }
 function recurringModal(existing={}){
@@ -690,6 +705,7 @@ function settingsModal(){
   openModal("Settings & sync",
    `     <div class="field full"><div class="settings-list">
      <div class="set-row"><span>App version</span><strong>${APP_VERSION}</strong></div>
+     <div class="set-row"><span>Backend API</span><strong>${!state.backendChecked?"Checking...":state.backendVersion?esc(state.backendVersion):"Outdated"}</strong></div>
      <div class="set-row"><span>Status</span><strong>${esc($("syncText").textContent)}</strong></div>
      <div class="set-row"><span>Last sync</span><strong>${state.lastSync?esc(whenText(state.lastSync)):"Never"}</strong></div>
      <div class="set-row"><span>Waiting to upload</span><strong>${pending}</strong></div>
@@ -697,7 +713,7 @@ function settingsModal(){
      <div class="set-row"><span>Unreadable dates</span><strong>${badDates}</strong></div>
      <div class="set-row"><span>Saved on this device</span><strong>${state.transactions.length} transactions</strong></div></div></div>
     <div class="field full settings-actions"><button type="button" class="secondary-btn" id="setSync">↻ Sync now</button>${rejected?'<button type="button" class="secondary-btn" id="setRetry">Retry rejected</button><button type="button" class="secondary-btn" id="setDiscard">Discard rejected</button>':""}<button type="button" class="secondary-btn" id="setUpdate">⇧ Force update app</button><button type="button" class="secondary-btn" id="setClear">Clear saved copy</button></div>
-    <div class="field full"><div class="helper-note">Changes made offline are stored on this device and uploaded automatically when you are online and the app is open. If icons, dates, or layout look outdated after an update, tap Force update app once. To change the Google Sheets connection, edit config.js.</div></div>`,async()=>{});
+    <div class="field full"><div class="helper-note">Changes made offline are stored on this device and uploaded automatically when you are online and the app is open. If icons, dates, or layout look outdated after an update, tap Force update app once. To change the Google Sheets connection, edit config.js. If Backend API says Outdated, replace Code.gs, redeploy the Web App, then update config.js if the URL changed.</div></div>`,async()=>{});
   $("saveModal").classList.add("hidden");$("cancelModal").textContent="Close";
   $("setSync").onclick=()=>{closeModal();sync();};
   $("setUpdate").onclick=async()=>{
@@ -778,7 +794,7 @@ document.addEventListener("click",e=>{
   if(b.dataset.deleteTx)remove("transaction",b.dataset.deleteTx);
   if(b.dataset.editBudget){const x=state.budgets.find(y=>y.id===b.dataset.editBudget);if(x)budgetModal(x);}
   if(b.dataset.deleteBudget)remove("budget",b.dataset.deleteBudget);
-  if(b.dataset.setBudget){const cat=b.dataset.setBudget,m=$("budgetMonth")?.value||monthNow();const x=state.budgets.find(y=>y.month===m&&y.category===cat);budgetModal(x||{category:cat,month:m});}
+  if(b.dataset.setBudget){const cat=b.dataset.setBudget,m=$("budgetMonth")?.value||monthNow();const x=state.budgets.find(y=>y.month===m&&y.category===cat)||effectiveBudgetFor(m,cat);budgetModal(x||{category:cat,month:m});}
   if(b.dataset.editRec){const x=state.recurring.find(y=>y.id===b.dataset.editRec);if(x)recurringModal(x);}
   if(b.dataset.deleteRec)remove("recurring",b.dataset.deleteRec);
   if(b.dataset.editCat){const x=state.categories.find(y=>y.id===b.dataset.editCat);if(x)categoryModal(x);}

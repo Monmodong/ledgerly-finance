@@ -262,3 +262,4 @@ body.sheet-open{overflow:hidden}
 .color-swatch:focus-visible{outline:2px solid var(--text);outline-offset:2px}
 .color-label{max-width:44px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-size:8px;line-height:1.15;color:var(--muted)}
 .color-note{font-size:9px;color:var(--muted);margin-top:9px}
+.budget-source{font-size:10px;line-height:1.5;color:var(--muted);font-weight:400;margin-top:3px}

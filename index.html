@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=9">
+  <link rel="stylesheet" href="styles.css?v=10">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 </head>
 <body>
@@ -76,7 +76,7 @@
       </section>
 
       <section class="page" id="page-budgets">
-        <div class="section-intro"><div><h2>Monthly budgets</h2><p>Set spending limits and monitor category usage.</p></div><div class="budget-tools"><div class="month-field"><input type="month" id="budgetMonth" class="month-input" aria-label="Budget month"><span class="month-short" id="budgetMonthShort">Dec 2026</span><span class="month-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M8 3v4M16 3v4M3.5 9.5h17"/></svg></span></div><button class="primary-btn" id="addBudget">＋ Create budget</button></div></div>
+        <div class="section-intro"><div><h2>Monthly budgets</h2><p>Set spending limits; each limit repeats every month until you change it.</p></div><div class="budget-tools"><div class="month-field"><input type="month" id="budgetMonth" class="month-input" aria-label="Budget month"><span class="month-short" id="budgetMonthShort">Dec 2026</span><span class="month-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M8 3v4M16 3v4M3.5 9.5h17"/></svg></span></div><button class="primary-btn" id="addBudget">＋ Create budget</button></div></div>
         <div id="budgetAlertSummary" class="alert-stack"></div>
         <div class="budget-grid" id="budgetList"></div>
       </section>
@@ -148,7 +148,7 @@
   <div class="scrim hidden" id="scrim"></div>
   <div id="printArea"></div>
   <div class="toast" id="toast"></div>
-  <script src="config.js"></script><script src="app.js?v=9"></script>
+  <script src="config.js"></script><script src="app.js?v=10"></script>
   <script>
     if ("serviceWorker" in navigator) {
       let refreshing = false;
@@ -158,7 +158,7 @@
         window.location.reload();
       });
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("sw.js?v=9", {updateViaCache: "none"}).then(reg => reg.update()).catch(console.error);
+        navigator.serviceWorker.register("sw.js?v=10", {updateViaCache: "none"}).then(reg => reg.update()).catch(console.error);
       });
     }
   </script>

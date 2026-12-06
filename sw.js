@@ -1,6 +1,6 @@
 // Ledgerly service worker — network-first shell so updates appear immediately, cache fallback for offline.
 // Bump CACHE_VERSION whenever you deploy new versions of index.html, styles.css, app.js or config.js.
-const CACHE_VERSION = "ledgerly-v9";
+const CACHE_VERSION = "ledgerly-v10";
 const SHELL = ["./index.html", "./styles.css", "./styles.css?v=9", "./app.js", "./app.js?v=9", "./config.js",
   "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png"];
 
