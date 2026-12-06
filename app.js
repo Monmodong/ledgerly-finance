@@ -77,7 +77,11 @@ const isCard = a => a && (a.kind==="Credit Card" || a.name==="Credit Card");
 const mapUrl = (lat,lng) => { const a=Number(lat), b=Number(lng); return Number.isFinite(a)&&Number.isFinite(b)&&(a||b) ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(a+","+b)}` : ""; };
 const accountNames = () => state.accounts.length ? state.accounts.map(a => a.name) : DEFAULT_ACCOUNTS;
 let toastTimer;
-function toast(msg){const t=$("toast");t.textContent=msg;t.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove("show"),3200);}
+function toast(msg,action){
+  const t=$("toast");t.textContent=msg;t.classList.toggle("has-action",!!action);
+  if(action){const b=document.createElement("button");b.type="button";b.className="toast-action";b.textContent=action.label;b.onclick=()=>{t.classList.remove("show");action.run();};t.appendChild(b);}
+  t.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove("show"),action?7000:3200);
+}
 function parseLooseDate(v){
   if(v instanceof Date) return isNaN(v)?null:v;
   if(typeof v==="number"){
@@ -198,6 +202,7 @@ function syncMode(){
   return state.online===true ? "on" : "busy";
 }
 function updateSyncUI(){
+  try{renderNotices();}catch{}
   const mode=syncMode(),pending=outbox.length;
   const text = state.syncing ? "Syncing…" : mode==="off" ? (pending?`Offline · ${pending} pending`:"Offline · saved copy") : pending ? `${pending} pending` : mode==="on" ? "Connected" : "Connecting…";
   $("syncDot").classList.toggle("online",mode==="on");
@@ -279,7 +284,11 @@ async function sync({silent=false}={}){
   }
 }
 function save(entity,record,msg="Saved."){mutate([{op:"save",entity,record}],msg);}
-function remove(entity,id){if(!confirm("Delete this record? This cannot be undone."))return;mutate([{op:"delete",entity,id}],"Record deleted.");}
+function remove(entity,id){
+  const rec=(state[ENTITY_KEY[entity]]||[]).find(x=>String(x.id)===String(id));
+  mutate([{op:"delete",entity,id}],"Record deleted.");
+  if(rec)toast("Record deleted.",{label:"Undo",run:()=>mutate([{op:"save",entity,record:{...rec}}],"Restored.")});
+}
 
 /* ---------- navigation ---------- */
 const TITLES={dashboard:["OVERVIEW","Dashboard"],transactions:["ACTIVITY","Transactions"],accounts:["ACCOUNTS","Accounts"],budgets:["PLANNING","Budgets"],bills:["PLANNING","Bills"],map:["INSIGHTS","Spending map"],goals:["SAVING","Savings goals"],debts:["PAYOFF","Debts"],recurring:["AUTOMATION","Recurring transactions"],reports:["INSIGHTS","Reports"],categories:["SETUP","Categories"]};
@@ -904,11 +913,43 @@ function logRecurringModal(r){
       {op:"save",entity:"recurring",record:{...r,nextDate:next||r.nextDate,active:once?false:r.active}}
     ],isExp?"Bill logged.":"Income logged.");
     closeModal();
+    const diff=round2(amount-(Number(r.amount)||0)),nm=r.description||r.category;
+    let msg=isExp?`${nm}: ${diff===0?"matches the plan":(diff>0?"+":"")+money(diff)+(diff>0?" over plan":" under plan")}.`:`${nm} recorded.`;
+    if(isExp&&date.slice(0,7)===monthNow()){const sn=budgetSnapshot(monthNow());if(sn.hasBudget)msg+=` Safe to spend now ${money(sn.safe)}.`;}
+    if(!navigator.onLine)msg+=" Saved on this device.";
+    toast(msg);
    });
   $("f_amount").focus();
 }
 /* ---------- spending map ---------- */
-let leafMap=null,leafLayer=null;
+let leafMap=null,leafLayer=null,mapRows=[];
+function drawMapPins(){
+  if(!leafMap||!leafLayer)return;
+  leafLayer.clearLayers();
+  const z=leafMap.getZoom(),R=34,groups=[];
+  mapRows.forEach(t=>{
+    const ll=[Number(t.lat),Number(t.lng)],pt=leafMap.project(ll,z);
+    const g=groups.find(g=>Math.hypot(g.pt.x-pt.x,g.pt.y-pt.y)<R);
+    if(g){g.rows.push(t);g.sx+=pt.x;g.sy+=pt.y;g.ll.push(ll);g.pt={x:g.sx/g.rows.length,y:g.sy/g.rows.length};}
+    else groups.push({rows:[t],ll:[ll],pt,sx:pt.x,sy:pt.y});
+  });
+  groups.forEach(g=>{
+    if(g.rows.length===1){
+      const t=g.rows[0],color=t.type==="Income"?"#0e9f6e":"#e60012";
+      const mk=L.circleMarker(g.ll[0],{radius:9,color:"#fff",weight:2,fillColor:color,fillOpacity:.9}).addTo(leafLayer);
+      mk.bindPopup(`<strong>${esc(money(t.amount))}</strong> · ${esc(t.category)}<br>${esc(t.description||"")}<br>${esc(t.account)} (${esc(accountKindOf(t.account))})<br><small>${esc(fmtDate(t.date))}${t.location?" · "+esc(t.location):""}</small>`);
+      mk._txId=t.id;
+    }else{
+      const tot=g.rows.reduce((a,t)=>a+Number(t.amount||0),0);
+      const c=g.ll.reduce((a,p)=>[a[0]+p[0]/g.ll.length,a[1]+p[1]/g.ll.length],[0,0]);
+      const mk=L.marker(c,{icon:L.divIcon({className:"map-cluster-wrap",html:`<div class="map-cluster">${g.rows.length}</div>`,iconSize:[38,38]})}).addTo(leafLayer);
+      const list=g.rows.slice(0,8).map(t=>`${esc(money(t.amount))} · ${esc(t.category)} · ${esc(t.account)}`).join("<br>");
+      mk.bindPopup(`<strong>${g.rows.length} transactions · ${esc(money(tot))}</strong><br>${list}${g.rows.length>8?"<br>…":""}<br><small>Tap again to zoom in</small>`);
+      mk.on("dblclick",()=>leafMap.fitBounds(g.ll,{maxZoom:19,padding:[40,40]}));
+      mk._txId=g.rows.map(t=>t.id).join(",");
+    }
+  });
+}
 const KIND_LABEL={"Credit Card":"Credit card","E-wallet":"E-wallet","Bank":"Bank","Cash":"Cash"};
 function accountKindOf(name){
   const a=state.accounts.find(x=>x.name===name);
@@ -945,17 +986,10 @@ function renderMap(){
     host.innerHTML="";
     leafMap=L.map(host,{zoomControl:true,attributionControl:true}).setView([12.88,121.77],5);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"&copy; OpenStreetMap contributors"}).addTo(leafMap);
-    leafLayer=L.layerGroup().addTo(leafMap);
+    leafLayer=L.layerGroup().addTo(leafMap);leafMap.on("zoomend",drawMapPins);
   }
-  leafLayer.clearLayers();
-  const pts=[];
-  rows.forEach(t=>{
-    const ll=[Number(t.lat),Number(t.lng)];pts.push(ll);
-    const color=t.type==="Income"?"#0e9f6e":"#e60012";
-    const mk=L.circleMarker(ll,{radius:9,color:"#fff",weight:2,fillColor:color,fillOpacity:.9}).addTo(leafLayer);
-    mk.bindPopup(`<strong>${esc(money(t.amount))}</strong> · ${esc(t.category)}<br>${esc(t.description||"")}<br>${esc(t.account)} (${esc(accountKindOf(t.account))})<br><small>${esc(fmtDate(t.date))}${t.location?" · "+esc(t.location):""}</small>`);
-    mk._txId=t.id;
-  });
+  mapRows=rows;drawMapPins();
+  const pts=rows.map(t=>[Number(t.lat),Number(t.lng)]);
   setTimeout(()=>{leafMap.invalidateSize();if(pts.length)leafMap.fitBounds(pts,{padding:[40,40],maxZoom:16});},60);
 }
 /* ---------- bills (derived from Expense recurring schedules) ---------- */
@@ -1120,7 +1154,7 @@ async function exportBackup(){
   try{ if(!outbox.length){d=await api("getAll");source="Google Sheets";} }catch{}
   const backup={app:"Ledgerly",version:4,exportedAt:new Date().toISOString(),data:d};
   const blob=new Blob([JSON.stringify(backup,null,2)],{type:"application/json"}),a=document.createElement("a");
-  a.href=URL.createObjectURL(blob);a.download="ledgerly-backup-"+today()+".json";a.click();URL.revokeObjectURL(a.href);toast("Backup downloaded from "+source+".");
+  a.href=URL.createObjectURL(blob);a.download="ledgerly-backup-"+today()+".json";a.click();URL.revokeObjectURL(a.href);localStorage.setItem("ledgerly-last-backup",today());toast("Backup downloaded from "+source+".");try{renderNotices();}catch{}
 }
 async function restoreBackup(file){
   if(!file)return;
@@ -1158,7 +1192,7 @@ function txModal(existing={}){
   const descs=[...new Set([...state.transactions].sort((a,b)=>String(b.createdAt||b.date).localeCompare(String(a.createdAt||a.date))).map(t=>t.description).filter(Boolean))].slice(0,40);
   const savedPin=mapUrl(existing.lat,existing.lng),hasLat=existing.lat!=null&&existing.lat!==""&&Number.isFinite(Number(existing.lat)),hasLng=existing.lng!=null&&existing.lng!==""&&Number.isFinite(Number(existing.lng));
   const locationField=field("Location (optional)","location",
-    `<div class="location-input"><input id="f_location" name="location" type="text" value="${esc(existing.location||"")}" placeholder="e.g. SM City Cebu"><button type="button" class="secondary-btn" id="captureLocation">Use current location</button></div>
+    `<div class="location-input"><input id="f_location" name="location" type="text" list="placeList" autocomplete="off" value="${esc(existing.location||"")}" placeholder="e.g. SM City Cebu"><datalist id="placeList">${savedPlaces().map(p=>`<option value="${esc(p.name)}">`).join("")}</datalist><button type="button" class="secondary-btn" id="captureLocation">Use current location</button></div>
      <input type="hidden" id="f_lat" name="lat" value="${hasLat?esc(existing.lat):""}">
      <input type="hidden" id="f_lng" name="lng" value="${hasLng?esc(existing.lng):""}">
      <div class="helper-note location-status" id="locationStatus">${savedPin?`<a href="${savedPin}" target="_blank" rel="noopener">View saved map pin</a>`:"Optional. Capture GPS or type a place name."}</div>`,true);
@@ -1190,6 +1224,8 @@ function txModal(existing={}){
    });
   const typeEl=$("f_type"),catEl=$("f_category");
   typeEl.addEventListener("change",()=>{catEl.innerHTML=categoryOptions(typeEl.value,"");document.querySelectorAll(".split-cat").forEach(s=>{s.innerHTML=categoryOptions(typeEl.value,"");});});
+  if(!isEdit){wireSmartDefaults();suggestNearbyPlace();}
+  wirePlaceInput();
   const locBtn=$("captureLocation");
   if(locBtn){
     locBtn.onclick=()=>{
@@ -1307,13 +1343,193 @@ function runLaunchAction(){
   if(launchAction==="expense")txModal({type:"Expense"});
   else if(launchAction==="income")txModal({type:"Income"});
   else if(launchAction==="transfer")transferModal();
+  else if(launchAction==="bill"){page("bills");const nb=nextManualBill();if(nb)logRecurringModal(nb);else recurringModal({type:"Expense",autoPost:false,frequency:"Monthly"});}
+  else if(launchAction==="map")page("map");
   else if(launchAction==="goal"){page("goals");goalModal();}
   else if(launchAction==="debt"){page("debts");debtModal();}
 }
 
+
+/* ---------- v14 UX extras ---------- */
+const LS_BACKUP="ledgerly-last-backup",LS_EXTRA="ledgerly-extra-pay";
+const byRecent=(a,b)=>String(b.createdAt||b.date).localeCompare(String(a.createdAt||a.date));
+function nextManualBill(){
+  return state.recurring.filter(r=>isActiveRec(r)&&r.type==="Expense"&&!isAutoPost(r)&&toYmd(r.nextDate)).sort((a,b)=>toYmd(a.nextDate).localeCompare(toYmd(b.nextDate)))[0]||null;
+}
+/* item 2: remembered defaults */
+function suggestFor(desc,type){
+  const q=String(desc||"").trim().toLowerCase();if(q.length<2)return null;
+  const rows=state.transactions.filter(t=>t.type===type&&t.description&&!isDebtPaymentTx(t));
+  const exact=rows.filter(t=>String(t.description).trim().toLowerCase()===q).sort(byRecent)[0];
+  if(exact)return {exact:true,category:exact.category,account:exact.account,amount:exact.amount,location:exact.location,lat:exact.lat,lng:exact.lng};
+  const toks=q.split(/[^a-z0-9]+/).filter(w=>w.length>=3);if(!toks.length)return null;
+  const tally={};rows.forEach(t=>{const d=String(t.description).toLowerCase();if(toks.some(w=>d.includes(w)))tally[t.category]=(tally[t.category]||0)+1;});
+  const best=Object.entries(tally).sort((a,b)=>b[1]-a[1])[0];
+  return best?{exact:false,category:best[0]}:null;
+}
+function wireSmartDefaults(){
+  const desc=$("f_description"),cat=$("f_category"),acc=$("f_account"),amt=$("f_amount"),typ=$("f_type");if(!desc||!cat)return;
+  let catDirty=false,accDirty=false;
+  cat.addEventListener("change",()=>catDirty=true);if(acc)acc.addEventListener("change",()=>accDirty=true);
+  const hint=document.createElement("div");hint.className="helper-note";hint.id="suggestHint";desc.parentElement.appendChild(hint);
+  const apply=()=>{
+    const sg=suggestFor(desc.value,typ.value);hint.textContent="";if(!sg)return;
+    const parts=[];
+    if(!catDirty&&[...cat.options].some(o=>o.value===sg.category)){cat.value=sg.category;parts.push(sg.category);}
+    if(sg.exact){
+      if(acc&&!accDirty&&[...acc.options].some(o=>o.value===sg.account)){acc.value=sg.account;parts.push(sg.account);}
+      if(amt&&!amt.value&&sg.amount){amt.value=sg.amount;parts.push(money(sg.amount));}
+      const loc=$("f_location");
+      if(loc&&!loc.value&&sg.location&&sg.lat!==""&&sg.lat!=null&&Number(sg.lat)){loc.value=sg.location;$("f_lat").value=sg.lat;$("f_lng").value=sg.lng;parts.push("📍 "+sg.location);}
+    }
+    if(parts.length)hint.textContent="Filled from your history: "+parts.join(" · ")+" — change anything you like.";
+  };
+  desc.addEventListener("change",apply);desc.addEventListener("input",()=>{if(suggestFor(desc.value,typ.value)?.exact)apply();});desc.addEventListener("blur",apply);
+}
+/* item 11: place suggestions */
+function savedPlaces(){
+  const m=new Map();
+  state.transactions.forEach(t=>{
+    const la=Number(t.lat),ln=Number(t.lng);
+    if(!t.location||t.lat===""||t.lat==null||!Number.isFinite(la)||(!la&&!ln))return;
+    const k=String(t.location).trim().toLowerCase();
+    if(!m.has(k))m.set(k,{name:String(t.location).trim(),lat:la,lng:ln,n:0});
+    m.get(k).n++;
+  });
+  return [...m.values()].sort((a,b)=>b.n-a.n);
+}
+const distM=(a,b,c,d)=>{const R=6371000,r=x=>x*Math.PI/180,dl=r(c-a),dn=r(d-b),h=Math.sin(dl/2)**2+Math.cos(r(a))*Math.cos(r(c))*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h));};
+function wirePlaceInput(){
+  const loc=$("f_location");if(!loc)return;
+  loc.addEventListener("change",()=>{
+    const p=savedPlaces().find(x=>x.name.toLowerCase()===loc.value.trim().toLowerCase());
+    if(p&&!$("f_lat").value){$("f_lat").value=p.lat;$("f_lng").value=p.lng;$("locationStatus").innerHTML=`Using saved pin for <strong>${esc(p.name)}</strong>.`;}
+  });
+}
+async function suggestNearbyPlace(){
+  try{
+    if(!navigator.geolocation||!navigator.permissions||!savedPlaces().length)return;
+    const perm=await navigator.permissions.query({name:"geolocation"});if(perm.state!=="granted")return;
+    navigator.geolocation.getCurrentPosition(pos=>{
+      const st=$("locationStatus"),loc=$("f_location");if(!st||!loc||loc.value)return;
+      const here=[pos.coords.latitude,pos.coords.longitude];
+      const near=savedPlaces().map(p=>({p,d:distM(here[0],here[1],p.lat,p.lng)})).filter(x=>x.d<=150).sort((a,b)=>a.d-b.d)[0];
+      if(!near)return;
+      st.innerHTML=`📍 Near <strong>${esc(near.p.name)}</strong> (${Math.round(near.d)} m) · <button type="button" class="text-btn" id="useNearPlace">Use this place</button>`;
+      $("useNearPlace").onclick=()=>{loc.value=near.p.name;$("f_lat").value=near.p.lat;$("f_lng").value=near.p.lng;st.innerHTML=`Using saved pin for <strong>${esc(near.p.name)}</strong>.`;};
+    },()=>{},{timeout:4000,maximumAge:60000});
+  }catch{}
+}
+/* items 3, 7, 9, 10: notices on the dashboard */
+function renderNotices(){
+  const el=$("homeNotices");if(!el)return;
+  const out=[],now=new Date(),t0=today();
+  const pending=outbox.length,rejected=failed.length;
+  if(rejected)out.push(`<div class="budget-alert critical"><div><strong>${rejected} change${rejected===1?" was":"s were"} rejected by Google Sheets</strong><span>They are saved on this device but not uploaded.</span></div><div class="row-actions"><button class="small-action" data-notice="retry">Retry</button><button class="small-action" data-notice="discard">Discard</button></div></div>`);
+  if(pending&&!state.syncing){const off=!navigator.onLine||state.online===false;out.push(`<div class="budget-alert"><div><strong>${pending} change${pending===1?"":"s"} waiting to upload</strong><span>${off?"You're offline. They'll upload automatically when you're back online.":"Not uploaded yet."}</span></div><button class="small-action" data-notice="sync">Sync now</button></div>`);}
+  const recap=monthRecap();if(recap)out.push(recap);
+  if(state.transactions.length>=10){
+    const lb=localStorage.getItem(LS_BACKUP),snooze=localStorage.getItem("ledgerly-backup-snooze")||"";
+    const days=lb?Math.round((startOfToday()-new Date(lb+"T00:00:00"))/864e5):999;
+    if(days>=30&&snooze<t0)out.push(`<div class="budget-alert"><div><strong>Time for a backup</strong><span>${lb?`Your last backup was ${days} days ago.`:"You haven't downloaded a backup yet."}</span></div><div class="row-actions"><button class="small-action" data-notice="backup">Back up now</button><button class="small-action" data-notice="snooze-backup">Later</button></div></div>`);
+  }
+  if(now.getHours()>=18&&state.transactions.length>=5&&!state.transactions.some(t=>toYmd(t.date)===t0)&&localStorage.getItem("ledgerly-log-reminder")!==t0)
+    out.push(`<div class="budget-alert"><div><strong>Nothing logged today yet</strong><span>Add today's spending while you still remember it.</span></div><div class="row-actions"><button class="small-action primary" data-notice="add-expense">Add expense</button><button class="small-action" data-notice="dismiss-log">Dismiss</button></div></div>`);
+  el.innerHTML=out.join("");
+}
+function prevMonthOf(m){const [y,mo]=m.split("-").map(Number),d=new Date(y,mo-2,1);return d.getFullYear()+"-"+pad(d.getMonth()+1);}
+function monthRecap(){
+  const cur=monthNow(),prev=prevMonthOf(cur);
+  if(Number(today().slice(8,10))>10||localStorage.getItem("ledgerly-recap-"+cur))return "";
+  const rows=monthTx(prev);if(!rows.length)return "";
+  const sn=budgetSnapshot(prev),inc=sum(rows,"Income"),exp=sum(rows,"Expense");
+  const bills=billsFor(prev),paid=bills.filter(b=>b.settled),varTot=round2(paid.reduce((a,b)=>a+b.variance,0));
+  const overs=sn.items.filter(i=>i.spent>i.limit).sort((a,b)=>(b.spent-b.limit)-(a.spent-a.limit));
+  const line=[];
+  if(sn.hasBudget)line.push(sn.totalSpent>sn.totalLimit?`Spent ${money(sn.totalSpent)} against a ${money(sn.totalLimit)} budget (${money(sn.totalSpent-sn.totalLimit)} over).`:`Spent ${money(sn.totalSpent)} of ${money(sn.totalLimit)} — ${money(sn.totalLimit-sn.totalSpent)} left unspent.`);
+  else line.push(`Spent ${money(exp)}, earned ${money(inc)}.`);
+  if(overs.length)line.push(`Most over: ${esc(overs[0].category)} (+${money(overs[0].spent-overs[0].limit)}).`);
+  if(paid.length)line.push(`Bills came in ${varTot===0?"on plan":money(Math.abs(varTot))+(varTot>0?" over":" under")+" plan"}.`);
+  const canCopy=sn.hasBudget&&!state.budgets.some(b=>b.month===cur);
+  return `<div class="budget-alert recap"><div><strong>${esc(monthLabel(prev))} recap</strong><span>${line.join(" ")}</span></div><div class="row-actions">${canCopy?`<button class="small-action primary" data-notice="copy-budget">Copy budget to ${esc(monthShort(cur))}</button>`:`<button class="small-action" data-notice="go-budgets">Review budgets</button>`}<button class="small-action" data-notice="dismiss-recap">Dismiss</button></div></div>`;
+}
+document.addEventListener("click",e=>{
+  const b=e.target.closest("[data-notice]");if(!b)return;
+  const a=b.dataset.notice,cur=monthNow();
+  if(a==="sync"){sync();}
+  else if(a==="retry"){outbox.push(...failed.map(o=>({...o,tries:0})));failed=[];persistQueue();updateSyncUI();sync();}
+  else if(a==="discard"){if(confirm("Discard changes Google Sheets rejected? They will not be uploaded.")){failed=[];persistQueue();updateSyncUI();}}
+  else if(a==="backup"){exportBackup();}
+  else if(a==="snooze-backup"){const d=new Date();d.setDate(d.getDate()+7);localStorage.setItem("ledgerly-backup-snooze",ymd(d));renderNotices();}
+  else if(a==="add-expense"){txModal({type:"Expense"});}
+  else if(a==="dismiss-log"){localStorage.setItem("ledgerly-log-reminder",today());renderNotices();}
+  else if(a==="dismiss-recap"){localStorage.setItem("ledgerly-recap-"+cur,"1");renderNotices();}
+  else if(a==="go-budgets"){localStorage.setItem("ledgerly-recap-"+cur,"1");page("budgets");renderNotices();}
+  else if(a==="copy-budget"){
+    const items=effectiveBudgets(prevMonthOf(cur));
+    mutate(items.map(i=>({op:"save",entity:"budget",record:{id:uid(),month:cur,category:i.category,limit:Number(i.limit)}})),"Budget copied to "+monthLabel(cur)+".");
+    localStorage.setItem("ledgerly-recap-"+cur,"1");
+  }
+});
+/* items 1, 5: quick add chips and bills coming up */
+function renderHomeExtras(){
+  renderNotices();
+  const qa=$("quickAdd");
+  if(qa){
+    const cutoff=new Date();cutoff.setDate(cutoff.getDate()-90);const cs=ymd(cutoff),map=new Map();
+    state.transactions.filter(t=>t.description&&toYmd(t.date)>=cs&&!isDebtPaymentTx(t)&&!t.recurringId).sort(byRecent).forEach(t=>{
+      const k=t.type+"|"+String(t.description).trim().toLowerCase();
+      if(!map.has(k))map.set(k,{t,n:0});map.get(k).n++;
+    });
+    const top=[...map.values()].filter(x=>x.n>=2).sort((a,b)=>b.n-a.n).slice(0,4);
+    qa.innerHTML=`<span class="qa-label">Quick add</span><button class="qa-chip" data-quick="Expense">＋ Expense</button><button class="qa-chip" data-quick="Income">＋ Income</button>`+top.map(x=>`<button class="qa-chip" data-quick-id="${esc(x.t.id)}">${esc(x.t.description)} <strong>${money(x.t.amount)}</strong></button>`).join("");
+  }
+  const bp=$("billsSoonList");
+  if(bp){
+    const sched=state.recurring.filter(r=>isActiveRec(r)&&r.type==="Expense"&&toYmd(r.nextDate));
+    $("billsSoonPanel").classList.toggle("hidden",!sched.length);
+    const rows=sched.map(r=>({r,d:toYmd(r.nextDate),days:daysUntilDate(toYmd(r.nextDate))})).filter(x=>x.days<=14).sort((a,b)=>a.days-b.days).slice(0,3);
+    bp.innerHTML=rows.map(x=>{
+      const when=x.days<0?`${-x.days} day${x.days===-1?"":"s"} overdue`:x.days===0?"due today":x.days===1?"due tomorrow":`due in ${x.days} days`;
+      const act=isAutoPost(x.r)?`<span class="post-pill auto">Auto-posts</span>`:`<button class="small-action primary" data-log-rec="${esc(x.r.id)}">Log actual</button>`;
+      return `<div class="soon-row ${x.days<0?"overdue":""}"><div><strong>${esc(x.r.description||x.r.category)}</strong><span class="tx-sub">${when} · ${fmtDate(x.d)} · ${esc(x.r.account)}</span></div><div class="soon-right"><strong>${money(x.r.amount)}</strong>${act}</div></div>`;
+    }).join("")||`<div class="empty-state">No bills due in the next 14 days.</div>`;
+  }
+}
+document.addEventListener("click",e=>{
+  const q=e.target.closest("[data-quick],[data-quick-id]");if(!q)return;
+  if(q.dataset.quick)txModal({type:q.dataset.quick});
+  else{const t=state.transactions.find(x=>x.id===q.dataset.quickId);if(t)txModal({type:t.type,description:t.description,category:t.category,account:t.account,amount:t.amount,location:t.location,lat:t.lat,lng:t.lng});}
+});
+/* item 6: debt payoff planner */
+function renderPayoffPlanner(){
+  const host=$("payoffRows");if(!host)return;
+  const inp=$("extraPay");if(inp&&document.activeElement!==inp)inp.value=localStorage.getItem(LS_EXTRA)||"";
+  const extra=Math.max(0,Number(localStorage.getItem(LS_EXTRA))||0);
+  const open=state.debts.filter(d=>Number(d.balance)>0.004);
+  $("payoffPanel").classList.toggle("hidden",!open.length);
+  if(!open.length)return;
+  const target=[...open].sort((a,b)=>(Number(b.interestRate)||0)-(Number(a.interestRate)||0))[0];
+  let saveI=0,saveM=0;
+  host.innerHTML=open.map(d=>{
+    const bal=Number(d.balance),apr=Number(d.interestRate)||0,min=Number(d.minimumPayment)||0,isT=d.id===target.id&&extra>0;
+    const base=payoffEstimate(bal,apr,min),fast=isT?payoffEstimate(bal,apr,min+extra):base;
+    let txt;
+    if(!base&&!fast)txt=min<=0?"Set a minimum payment to estimate payoff.":"Minimum doesn't cover interest — pay more to make progress.";
+    else if(isT&&fast){
+      const m0=base?base.months:null;
+      if(m0!=null){const dm=m0-fast.months,di=base.interest-fast.interest;saveM=Math.max(saveM,dm);saveI+=di;txt=`${fast.months} months instead of ${m0} (${dm} sooner) · saves ${money(di)} interest`;}
+      else txt=`Paid off in about ${fast.months} months with the extra payment`;
+    }else txt=`About ${base.months} month${base.months===1?"":"s"} at the minimum · ${money(base.interest)} interest`;
+    return `<div class="payoff-row ${isT?"target":""}"><div><strong>${esc(d.name)}</strong><span class="tx-sub">${money(bal)} · ${apr}% APR · min ${money(min)}</span></div><div class="payoff-note">${isT?`<span class="post-pill auto">Extra goes here</span> `:""}${txt}</div></div>`;
+  }).join("");
+  $("payoffSummary").textContent=extra>0?(saveI>0?`Paying ${money(extra)} extra a month on ${target.name} (highest APR) saves about ${money(saveI)} in interest${saveM?` and finishes ${saveM} months sooner`:""}.`:`Extra goes to ${target.name}, your highest-APR debt.`):"Enter an extra monthly amount to see how much sooner you could finish and how much interest you'd save.";
+}
+document.addEventListener("input",e=>{if(e.target&&e.target.id==="extraPay"){localStorage.setItem(LS_EXTRA,String(Math.max(0,Number(e.target.value)||0)));renderPayoffPlanner();}});
+
 /* ---------- rendering ---------- */
 function renderAll(){
-  [renderDashboard,renderTransactions,renderAccounts,renderCardReminders,renderBudgets,renderBills,renderMap,renderGoals,renderDebts,renderRecurring,renderCategories,renderReports].forEach(fn=>{try{fn();}catch(e){console.error(fn.name,e);}});
+  [renderDashboard,renderTransactions,renderAccounts,renderCardReminders,renderBudgets,renderBills,renderMap,renderHomeExtras,renderPayoffPlanner,renderGoals,renderDebts,renderRecurring,renderCategories,renderReports].forEach(fn=>{try{fn();}catch(e){console.error(fn.name,e);}});
 }
 
 /* ---------- swipe to edit/delete (mobile transaction list) ---------- */
@@ -1341,7 +1557,14 @@ function initSwipe(container){
 /* ---------- events ---------- */
 document.addEventListener("click",e=>{
   const mr=e.target.closest(".map-row");
-  if(mr&&leafLayer){const id=mr.dataset.mapTx;leafLayer.eachLayer(l=>{if(l._txId===id){leafMap.setView(l.getLatLng(),Math.max(leafMap.getZoom(),15));l.openPopup();$("mapCanvas").scrollIntoView({behavior:"smooth",block:"center"});}});}
+  if(mr&&leafMap&&leafLayer){
+    const id=mr.dataset.mapTx,row=mapRows.find(t=>t.id===id);
+    if(row){
+      const open=()=>leafLayer.eachLayer(l=>{if(l._txId&&String(l._txId).split(",").includes(id)){if(l.openPopup)l.openPopup();}});
+      leafMap.setView([Number(row.lat),Number(row.lng)],17,{animate:false});
+      setTimeout(open,80);$("mapCanvas").scrollIntoView({behavior:"smooth",block:"center"});
+    }
+  }
   const sc=e.target.closest(".swipe-content");
   if(sc&&!e.target.closest("button")){
     if(Date.now()-lastSwipe<350)return;

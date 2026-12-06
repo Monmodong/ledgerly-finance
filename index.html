@@ -65,6 +65,8 @@
           <article class="summary-card"><div class="card-top"><span>Net cash flow</span><span class="card-icon"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg></span></div><div class="metric" id="netFlow">₱0.00</div><div class="metric-note">Income minus expenses</div></article>
         </div>
         <div id="cardReminders" class="alert-stack"></div>
+        <div id="homeNotices" class="alert-stack"></div>
+        <div id="quickAdd" class="quick-add"></div>
         <div class="dashboard-grid">
           <article class="panel safe-spend-card">
             <div class="panel-heading"><div><h3 id="safeTitle">Safe to spend</h3><p id="safeSub">Budget left after spending and bills still due.</p></div><span class="safe-badge" id="safeBadge">—</span></div>
@@ -86,6 +88,7 @@
             <div id="dashboardBudgetList" class="dashboard-budget-list"></div>
           </article>
         </div>
+        <article class="panel" id="billsSoonPanel"><div class="panel-heading"><div><h3>Bills coming up</h3><p>Due in the next 14 days</p></div><button class="text-btn" data-goto="bills">All bills →</button></div><div id="billsSoonList"></div></article>
         <article class="panel insight-card"><div class="panel-heading"><div><h3>AI money insight</h3><p>Cash, bills, debt, and payday guidance</p></div><span class="insight-badge">AI</span></div><div class="insight-text" id="insightText"></div></article>
         <article class="panel account-overview"><div class="panel-heading"><div><h3>Account balances</h3><p>Available balances and credit-card outstanding amounts</p></div><button class="text-btn" data-goto="accounts">Manage accounts →</button></div><div id="dashboardAccounts" class="account-mini-grid"></div></article>
         <div class="dashboard-grid">
@@ -145,6 +148,9 @@
           <article class="summary-card"><div class="card-top"><span>Next due</span><span class="card-icon"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M8 3v4M16 3v4M3.5 9.5h17"/></svg></span></div><div class="metric" id="debtNextDue">—</div><div class="metric-note">Earliest due date</div></article>
         </div>
         <article class="panel debt-guide"><div class="helper-note">Payments reduce the tracked balance. Check “Also add an expense transaction” when the payment should leave an account; otherwise it stays tracking-only. Interest is not added automatically.</div></article>
+        <article class="panel" id="payoffPanel"><div class="panel-heading"><div><h3>Payoff planner</h3><p>See what an extra monthly payment would do</p></div></div>
+          <div class="field"><label for="extraPay">Extra payment per month (PHP)</label><input id="extraPay" type="number" min="0" step="50" inputmode="decimal" placeholder="e.g. 500"></div>
+          <p class="helper-note" id="payoffSummary"></p><div id="payoffRows"></div></article>
         <div class="debt-grid" id="debtList"></div>
       </section>
 
