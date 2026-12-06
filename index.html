@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=5">
+  <link rel="stylesheet" href="styles.css?v=6">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 </head>
 <body>
@@ -52,7 +52,7 @@
       </header>
 
       <section class="page active" id="page-dashboard">
-        <div class="welcome-row"><div><h2>Your money, in focus.</h2><p>A clear view of your personal finances.</p></div><div class="month-field"><input type="month" id="dashMonth" class="month-input" aria-label="Dashboard month"><span class="month-short" id="dashMonthShort">Dec 2026</span></div></div>
+        <div class="welcome-row"><div><h2>Your money, in focus.</h2><p>A clear view of your personal finances.</p></div><div class="month-field"><input type="month" id="dashMonth" class="month-input" aria-label="Dashboard month"><span class="month-short" id="dashMonthShort">Dec 2026</span><span class="month-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M8 3v4M16 3v4M3.5 9.5h17"/></svg></span></div></div>
         <div class="summary-grid">
           <article class="summary-card balance-card"><div class="card-top"><span>Total balance</span><span class="card-icon">₱</span></div><div class="metric" id="totalBalance">₱0.00</div><div class="metric-note">Across all accounts</div></article>
           <article class="summary-card"><div class="card-top"><span>Income</span><span class="card-icon income-icon"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 17 10 11l4 4 6-7"/><path d="M15 8h5v5"/></svg></span></div><div class="metric income-text" id="totalIncome">₱0.00</div><div class="metric-note">Selected month</div></article>
@@ -60,6 +60,7 @@
           <article class="summary-card"><div class="card-top"><span>Net cash flow</span><span class="card-icon"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg></span></div><div class="metric" id="netFlow">₱0.00</div><div class="metric-note">Income minus expenses</div></article>
         </div>
         <div id="cardReminders" class="alert-stack"></div>
+        <article class="panel insight-card"><div class="panel-heading"><div><h3>AI money insight</h3><p>How your money moved this month</p></div><span class="insight-badge">AI</span></div><div class="insight-text" id="insightText"></div></article>
         <article class="panel account-overview"><div class="panel-heading"><div><h3>Account balances</h3><p>Available balances and credit-card outstanding amounts</p></div><button class="text-btn" data-goto="accounts">Manage accounts →</button></div><div id="dashboardAccounts" class="account-mini-grid"></div></article>
         <div class="dashboard-grid">
           <article class="panel chart-panel"><div class="panel-heading"><div><h3>Cash flow</h3><p>Income and expenses by day</p></div><span class="period-chip">This month</span></div><div class="chart-wrap"><canvas id="cashflowChart"></canvas></div></article>
@@ -69,13 +70,13 @@
       </section>
 
       <section class="page" id="page-transactions">
-        <div class="toolbar"><div class="filters"><input id="transactionSearch" type="search" placeholder="Search description, notes…"><select id="typeFilter"><option value="">All types</option><option>Income</option><option>Expense</option></select><select id="accountFilter"><option value="">All accounts</option></select><select id="categoryFilter"><option value="">All categories</option></select><div class="month-field"><input id="transactionMonth" type="month" aria-label="Filter by month"><span class="month-short" id="transactionMonthShort">Month</span></div><button class="secondary-btn" id="clearFilters" type="button">Clear</button></div><button class="primary-btn" id="addTransaction">＋ Add transaction</button></div>
+        <div class="toolbar"><div class="filters"><input id="transactionSearch" type="search" placeholder="Search description, notes…"><select id="typeFilter"><option value="">All types</option><option>Income</option><option>Expense</option></select><select id="accountFilter"><option value="">All accounts</option></select><select id="categoryFilter"><option value="">All categories</option></select><div class="month-field"><input id="transactionMonth" type="month" aria-label="Filter by month"><span class="month-short" id="transactionMonthShort">Month</span><span class="month-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M8 3v4M16 3v4M3.5 9.5h17"/></svg></span></div><button class="secondary-btn" id="clearFilters" type="button">Clear</button></div><button class="primary-btn" id="addTransaction">＋ Add transaction</button></div>
         <p class="swipe-hint">Tap an entry to edit · swipe left for Edit / Delete</p><p class="helper-note tx-count" id="transactionCount"></p>
         <article class="panel"><div id="transactionCards" class="tx-cards"></div><div class="table-wrap tx-table"><table><thead><tr><th>TRANSACTION</th><th>CATEGORY</th><th>ACCOUNT</th><th>DATE</th><th>AMOUNT</th><th>ACTIONS</th></tr></thead><tbody id="transactionRows"></tbody></table></div><div class="empty-state hidden" id="transactionEmpty">No transactions match your filters.</div></article>
       </section>
 
       <section class="page" id="page-budgets">
-        <div class="section-intro"><div><h2>Monthly budgets</h2><p>Set spending limits and monitor category usage.</p></div><button class="primary-btn" id="addBudget">＋ Create budget</button></div>
+        <div class="section-intro"><div><h2>Monthly budgets</h2><p>Set spending limits and monitor category usage.</p></div><div class="budget-tools"><div class="month-field"><input type="month" id="budgetMonth" class="month-input" aria-label="Budget month"><span class="month-short" id="budgetMonthShort">Dec 2026</span><span class="month-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M8 3v4M16 3v4M3.5 9.5h17"/></svg></span></div><button class="primary-btn" id="addBudget">＋ Create budget</button></div></div>
         <div id="budgetAlertSummary" class="alert-stack"></div>
         <div class="budget-grid" id="budgetList"></div>
       </section>
@@ -99,7 +100,7 @@
       </section>
 
       <section class="page" id="page-reports">
-        <div class="welcome-row"><div><h2>Reports</h2><p>Review trends and compare with the previous period.</p></div><div class="report-controls"><select id="reportMode"><option value="month">Monthly</option><option value="year">Yearly</option></select><div class="month-field" id="reportMonthField"><input type="month" id="reportMonth" class="month-input" aria-label="Report month"><span class="month-short" id="reportMonthShort">Dec 2026</span></div><select id="reportYear" class="hidden"></select></div></div>
+        <div class="welcome-row"><div><h2>Reports</h2><p>Review trends and compare with the previous period.</p></div><div class="report-controls"><select id="reportMode"><option value="month">Monthly</option><option value="year">Yearly</option></select><div class="month-field" id="reportMonthField"><input type="month" id="reportMonth" class="month-input" aria-label="Report month"><span class="month-short" id="reportMonthShort">Dec 2026</span><span class="month-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M8 3v4M16 3v4M3.5 9.5h17"/></svg></span></div><select id="reportYear" class="hidden"></select></div></div>
         <div class="summary-grid report-summary"><article class="summary-card"><div class="card-top">Income</div><div class="metric income-text" id="reportIncome">₱0.00</div><div class="metric-note" id="reportIncomeDelta"></div></article><article class="summary-card"><div class="card-top">Expenses</div><div class="metric expense-text" id="reportExpense">₱0.00</div><div class="metric-note" id="reportExpenseDelta"></div></article><article class="summary-card"><div class="card-top">Savings rate</div><div class="metric" id="savingsRate">0%</div><div class="metric-note" id="savingsDelta"></div></article></div>
         <div class="dashboard-grid"><article class="panel chart-panel"><div class="panel-heading"><div><h3 id="trendTitle">Monthly trend</h3><p id="trendSub">Last six months</p></div></div><div class="chart-wrap"><canvas id="trendChart"></canvas></div></article><article class="panel chart-panel"><div class="panel-heading"><div><h3>Expense categories</h3><p>Selected period, with change</p></div></div><div id="reportCategories" class="report-category-list"></div></article></div>
         <article class="panel hidden" id="yearBreakdown"><div class="panel-heading"><div><h3>Monthly breakdown</h3><p>Income, expenses and net for each month</p></div></div><div class="table-wrap"><table><thead><tr><th>MONTH</th><th>INCOME</th><th>EXPENSES</th><th>NET</th></tr></thead><tbody id="yearTableBody"></tbody></table></div></article>
@@ -119,10 +120,10 @@
   <div class="modal-backdrop hidden" id="modalBackdrop"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><div class="modal-heading"><div><div class="eyebrow">LEDGERLY</div><h2 id="modalTitle">Add transaction</h2></div><button class="icon-btn" id="closeModal" aria-label="Close">×</button></div><form id="modalForm"><div id="modalFields" class="form-grid"></div><div class="modal-actions"><button type="button" class="secondary-btn" id="cancelModal">Cancel</button><button type="submit" class="primary-btn" id="saveModal">Save</button></div></form></section></div>
   <nav class="bottom-nav" aria-label="Main">
     <button class="bn-item active" data-page="dashboard"><span><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="3" y="3" width="7.5" height="7.5" rx="1.4"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.4"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.4"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.4"/></svg></span>Home</button>
-    <button class="bn-item" data-page="transactions"><span><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M8 4v15M8 19l-3.5-3.5M8 19l3.5-3.5M16 20V5M16 5l-3.5 3.5M16 5l3.5 3.5"/></svg></span>Activity</button>
+    <button class="bn-item" data-page="transactions"><span><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 12h3.5l2.5-6.5 4 13 2.5-6.5H21"/></svg></span>Activity</button>
     <button class="bn-add" id="bnAdd" aria-label="Add transaction"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
     <button class="bn-item" data-page="accounts"><span><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="2.5" y="5.5" width="19" height="13" rx="2.2"/><path d="M2.5 9.5h19M16 14.5h2.5"/></svg></span>Accounts</button>
-    <button class="bn-item" id="bnMore" aria-haspopup="dialog" aria-expanded="false" aria-controls="moreSheet"><span><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></span>More</button>
+    <button class="bn-item" id="bnMore" aria-haspopup="dialog" aria-expanded="false" aria-controls="moreSheet"><span><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="5" cy="12" r="1.7" style="fill:currentColor;stroke:none"/><circle cx="12" cy="12" r="1.7" style="fill:currentColor;stroke:none"/><circle cx="19" cy="12" r="1.7" style="fill:currentColor;stroke:none"/></svg></span>More</button>
   </nav>
   <div class="more-sheet hidden" id="moreSheet" role="dialog" aria-modal="true" aria-labelledby="moreTitle">
     <div class="more-sheet-backdrop" id="moreSheetBackdrop"></div>
@@ -147,7 +148,7 @@
   <div class="scrim hidden" id="scrim"></div>
   <div id="printArea"></div>
   <div class="toast" id="toast"></div>
-  <script src="config.js"></script><script src="app.js?v=5"></script>
+  <script src="config.js"></script><script src="app.js?v=6"></script>
   <script>
     if ("serviceWorker" in navigator) {
       let refreshing = false;
@@ -157,7 +158,7 @@
         window.location.reload();
       });
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then(reg => reg.update()).catch(console.error);
+        navigator.serviceWorker.register("sw.js?v=6", {updateViaCache: "none"}).then(reg => reg.update()).catch(console.error);
       });
     }
   </script>

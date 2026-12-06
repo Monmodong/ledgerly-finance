@@ -1,7 +1,7 @@
-// Ledgerly service worker — app shell works offline; opens instantly from cache, refreshes in the background.
+// Ledgerly service worker — network-first shell so updates appear immediately, cache fallback for offline.
 // Bump CACHE_VERSION whenever you deploy new versions of index.html, styles.css, app.js or config.js.
-const CACHE_VERSION = "ledgerly-v3";
-const SHELL = ["./index.html", "./styles.css", "./app.js", "./config.js",
+const CACHE_VERSION = "ledgerly-v6";
+const SHELL = ["./index.html", "./styles.css", "./styles.css?v=6", "./app.js", "./app.js?v=6", "./config.js",
   "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png"];
 
 self.addEventListener("install", e => {
@@ -24,17 +24,20 @@ self.addEventListener("fetch", e => {
   if (url.hostname.endsWith("google.com") || url.hostname.endsWith("googleusercontent.com")) return;
 
   if (url.origin === location.origin) {
-    // Stale-while-revalidate: answer from cache immediately, refresh the cache in the background.
+    // Network-first: always try to show the newest files; fall back to cache when offline.
     e.respondWith((async () => {
       const cache = await caches.open(CACHE_VERSION);
-      const key = req.mode === "navigate" ? "./index.html" : req;   // ignores ?action=… shortcut URLs
-      const hit = await cache.match(key);
-      const net = fetch(req, {cache: "no-cache"}).then(res => {
-        if (res.ok) cache.put(key, res.clone());
+      const key = req.mode === "navigate" ? "./index.html" : req;
+      try {
+        const res = await fetch(req, {cache: "no-cache"});
+        if (res && res.ok) cache.put(key, res.clone()).catch(() => null);
         return res;
-      }).catch(() => null);
-      if (hit) { e.waitUntil(net); return hit; }
-      return (await net) || Response.error();
+      } catch {
+        const hit = await cache.match(key, {ignoreSearch: true});
+        if (hit) return hit;
+        if (req.mode === "navigate") return (await cache.match("./index.html", {ignoreSearch: true})) || Response.error();
+        return Response.error();
+      }
     })());
     return;
   }

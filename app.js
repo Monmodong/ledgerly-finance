@@ -3,6 +3,7 @@
 const $ = id => document.getElementById(id);
 
 /* ---------- constants & storage ---------- */
+const APP_VERSION="v6";
 const LS = {theme:"ledgerly-theme-v2",alerts:"ledgerly-budget-alerts",cache:"ledgerly-cache-v2",outbox:"ledgerly-outbox-v1",failed:"ledgerly-failed-v1",lastSync:"ledgerly-last-sync",cardRem:"ledgerly-card-reminder",lastAcc:"ledgerly-last-account"};
 const ENTITY_KEY = {transaction:"transactions",category:"categories",budget:"budgets",recurring:"recurring",account:"accounts",transfer:"transfers",goal:"goals"};
 const DATA_KEYS = Object.values(ENTITY_KEY);
@@ -33,7 +34,79 @@ const isCard = a => a && (a.kind==="Credit Card" || a.name==="Credit Card");
 const accountNames = () => state.accounts.length ? state.accounts.map(a => a.name) : DEFAULT_ACCOUNTS;
 let toastTimer;
 function toast(msg){const t=$("toast");t.textContent=msg;t.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove("show"),3200);}
-function fmtDate(d){if(!d)return "—";return new Date(d+"T00:00:00").toLocaleDateString("en-PH",{month:"short",day:"numeric",year:"numeric"});}
+function parseLooseDate(v){
+  if(v instanceof Date) return isNaN(v)?null:v;
+  if(typeof v==="number"){
+    if(v>20000&&v<90000){const d=new Date(Date.UTC(1899,11,30)+v*86400000);return isNaN(d)?null:d;} // Google Sheets serial date
+    const d=new Date(v);return isNaN(d)?null:d;
+  }
+  const s=String(v??"").trim();if(!s)return null;
+  if(/^invalid\s*date$/i.test(s)||/^(undefined|null|nan)$/i.test(s))return null;
+  if(/^\d{10,13}$/.test(s)){let n=Number(s);if(s.length===10)n*=1000;const d=new Date(n);return isNaN(d)?null:d;} // epoch seconds/ms as string
+  if(/^\d{4,6}(?:\.\d+)?$/.test(s)){const n=Number(s);if(n>20000&&n<90000){const d=new Date(Date.UTC(1899,11,30)+n*86400000);return isNaN(d)?null:d;}} // Sheets serial as string
+  if(/^\d{8}$/.test(s)){const d=new Date(Number(s.slice(0,4)),Number(s.slice(4,6))-1,Number(s.slice(6,8)));return isNaN(d)?null:d;} // YYYYMMDD
+  const clean=s.replace(/(\d)(st|nd|rd|th)\b/gi,"$1").replace(/\u00a0/g," ").replace(/^'+/, "").replace(/\s*\/\s*/g,"/");
+  let m=clean.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T\s].*)?$/);
+  if(m){const d=new Date(Number(m[1]),Number(m[2])-1,Number(m[3]));return isNaN(d)?null:d;}
+  m=clean.match(/^(\d{1,2})[\/.](\d{1,2})[\/.](\d{4})(?:[,\s].*)?$/);
+  if(m){const d=new Date(Number(m[3]),Number(m[1])-1,Number(m[2]));return isNaN(d)?null:d;}
+  m=clean.match(/^(\d{1,2})-(\d{1,2})-(\d{4})(?:[,\s].*)?$/);
+  if(m){const d=new Date(Number(m[3]),Number(m[1])-1,Number(m[2]));return isNaN(d)?null:d;}
+  m=clean.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2})$/);
+  if(m){const y=2000+Number(m[3]);const d=new Date(y,Number(m[1])-1,Number(m[2]));return isNaN(d)?null:d;}
+  const d=new Date(clean);return isNaN(d)?null:d;
+}
+function toYmd(v){
+  if(v instanceof Date&&!isNaN(v))return ymd(v);
+  if(typeof v==="number"){const d=parseLooseDate(v);return d?ymd(d):"";}
+  const s=String(v??"").trim();
+  const m=s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T\s].*)?$/);
+  if(m)return m[1]+"-"+pad(Number(m[2]))+"-"+pad(Number(m[3]));
+  const d=parseLooseDate(v);return d?ymd(d):"";
+}
+function fmtDate(d){
+  const dt=parseLooseDate(d);
+  if(dt)return dt.toLocaleDateString("en-PH",{month:"short",day:"numeric",year:"numeric"});
+  const raw=String(d??"").trim();
+  return raw&&!/^invalid\s*date$/i.test(raw)?raw:"—";
+}
+function monthShort(m){return m?new Date(m+"-01T00:00:00").toLocaleDateString("en-PH",{month:"short",year:"numeric"}):"Month";}
+function syncMonthLabels(){
+  const dash=$("dashMonth"),rep=$("reportMonth"),tx=$("transactionMonth"),bud=$("budgetMonth");
+  if($("dashMonthShort"))$("dashMonthShort").textContent=monthShort(dash.value||monthNow());
+  if($("reportMonthShort"))$("reportMonthShort").textContent=monthShort(rep.value||monthNow());
+  if($("transactionMonthShort"))$("transactionMonthShort").textContent=tx.value?monthShort(tx.value):"Month";
+  if($("budgetMonthShort")&&bud)$("budgetMonthShort").textContent=monthShort(bud.value||monthNow());
+}
+const DATE_FIELDS={transactions:["date"],transfers:["date"],recurring:["startDate","nextDate"],goals:["deadline"]};
+const chartPalette=()=>state.theme==="dark"
+ ? {income:"#f5f5f5",expense:"#ff2638",cats:["#ff2638","#8a8a8a","#e8e8e8","#b51222","#6f6f6f","#e65b68","#c7c7c7","#7d1c26"]}
+ : {income:"#111111",expense:"#e60012",cats:["#e60012","#3a3a3a","#9b9b9b","#b51222","#5f5f5f","#e66d78","#bcbcbc","#7d1c26"]};
+function normalizeDates(target=state){
+  for(const [key,fields] of Object.entries(DATE_FIELDS)){
+    (target[key]||[]).forEach(r=>{
+      fields.forEach(f=>{
+        if(r[f]===undefined||r[f]===null||r[f]==="")return;
+        r[f]=toYmd(r[f])||r[f];
+      });
+    });
+  }
+  (target.budgets||[]).forEach(b=>{
+    if(!b.month)return;
+    const m=String(b.month).match(/^(\d{4})-(\d{1,2})/);
+    b.month=m?m[1]+"-"+pad(Number(m[2])):toYmd(b.month).slice(0,7);
+  });
+  return target;
+}
+function normalizeRecord(entity,record){
+  const key=ENTITY_KEY[entity];if(!key)return record;
+  (DATE_FIELDS[key]||[]).forEach(f=>{if(record[f])record[f]=toYmd(record[f])||record[f];});
+  if(key==="budgets"&&record.month){
+    const m=String(record.month).match(/^(\d{4})-(\d{1,2})/);
+    if(m)record.month=m[1]+"-"+pad(Number(m[2]));
+  }
+  return record;
+}
 function monthLabel(m){return new Date(m+"-01T00:00:00").toLocaleDateString("en-PH",{month:"long",year:"numeric"});}
 function addMonths(m,delta){const [y,mo]=m.split("-").map(Number);const d=new Date(y,mo-1+delta,1);return d.getFullYear()+"-"+pad(d.getMonth()+1);}
 const monthTx = m => state.transactions.filter(t => String(t.date).slice(0,7)===m);
@@ -74,6 +147,7 @@ function updateSyncUI(){
   $("syncText").textContent=text;
   $("syncSub").textContent=state.lastSync?"Last sync "+whenText(state.lastSync):"Google Sheets";
   const chip=$("syncChip");chip.classList.toggle("hidden",mode==="on");chip.textContent=text;chip.dataset.state=mode;
+  updateMoreSheet();
 }
 
 /* ---------- offline-first data layer ---------- */
@@ -88,7 +162,7 @@ function applyOp(target,op){
 let flushing=false;
 function mutate(ops,msg){
   for(const op of ops){
-    if(op.op==="save"){op.record.id=op.record.id||uid();if(op.entity==="transaction")op.record.createdAt=op.record.createdAt||new Date().toISOString();}
+    if(op.op==="save"){op.record.id=op.record.id||uid();normalizeRecord(op.entity,op.record);if(op.entity==="transaction")op.record.createdAt=op.record.createdAt||new Date().toISOString();}
     const id=op.op==="save"?op.record.id:op.id;
     let last=-1;
     for(let i=outbox.length-1;i>=0;i--){const o=outbox[i];if(o.entity===op.entity&&(o.op==="save"?o.record.id:o.id)===id){last=i;break;}}
@@ -135,6 +209,7 @@ async function sync({silent=false}={}){
     const d=await api("getAll");
     const merged={};DATA_KEYS.forEach(k=>merged[k]=Array.isArray(d[k])?d[k]:[]);
     outbox.forEach(op=>applyOp(merged,op));        // keep anything queued while we were fetching
+    normalizeDates(merged);
     DATA_KEYS.forEach(k=>state[k]=merged[k]);
     state.online=true;state.lastSync=new Date().toISOString();localStorage.setItem(LS.lastSync,state.lastSync);
     persistCache();renderAll();
@@ -151,15 +226,45 @@ function remove(entity,id){if(!confirm("Delete this record? This cannot be undon
 
 /* ---------- navigation ---------- */
 const TITLES={dashboard:["OVERVIEW","Dashboard"],transactions:["ACTIVITY","Transactions"],accounts:["ACCOUNTS","Accounts"],budgets:["PLANNING","Budgets"],goals:["SAVING","Savings goals"],recurring:["AUTOMATION","Recurring transactions"],reports:["INSIGHTS","Reports"],categories:["SETUP","Categories"]};
+const MAIN_PAGES=["dashboard","transactions","accounts"];
+function syncNav(){
+  const name=state.page;
+  document.querySelectorAll(".nav-item[data-page]").forEach(x=>x.classList.toggle("active",x.dataset.page===name));
+  document.querySelectorAll(".bn-item[data-page]").forEach(x=>x.classList.toggle("active",x.dataset.page===name));
+  $("bnMore").classList.toggle("active",!MAIN_PAGES.includes(name));
+  $("bnMore").setAttribute("aria-expanded",String(!$("moreSheet").classList.contains("hidden")));
+  document.querySelectorAll(".more-tile[data-page]").forEach(x=>x.classList.toggle("active",x.dataset.page===name));
+}
 function page(name){
+  if(!TITLES[name])return;
   state.page=name;
   document.querySelectorAll(".page").forEach(x=>x.classList.toggle("active",x.id==="page-"+name));
-  document.querySelectorAll("[data-page]").forEach(x=>x.classList.toggle("active",x.dataset.page===name&&(x.classList.contains("nav-item")||x.classList.contains("bn-item"))));
   $("pageEyebrow").textContent=TITLES[name][0];$("pageTitle").textContent=TITLES[name][1];
-  closeSidebar();renderAll();window.scrollTo(0,0);
+  document.title=TITLES[name][1]+" · Ledgerly";
+  closeSidebar();closeMoreSheet();syncNav();renderAll();window.scrollTo(0,0);
 }
 function openSidebar(){$("sidebar").classList.add("open");$("scrim").classList.remove("hidden");}
 function closeSidebar(){$("sidebar").classList.remove("open");$("scrim").classList.add("hidden");}
+function openMoreSheet(){closeSidebar();$("moreSheet").classList.remove("hidden");document.body.classList.add("sheet-open");updateMoreSheet();syncNav();}
+function closeMoreSheet(){$("moreSheet").classList.add("hidden");document.body.classList.remove("sheet-open");syncNav();}
+function updateMoreSheet(){
+  if(!$("moreSheet"))return;
+  const mode=syncMode();
+  const stateEl=$("moreSyncState");
+  if(stateEl){
+    stateEl.textContent=state.syncing?"Syncing…":outbox.length?outbox.length+" pending":mode==="on"?"Connected":mode==="off"?"Offline":"Connecting…";
+    stateEl.dataset.state=mode;
+  }
+  $("moreSyncSub").textContent=state.lastSync?"Last sync "+whenText(state.lastSync):"Google Sheets";
+  $("moreThemeSub").textContent=state.theme==="dark"?"On · tap to switch off":"Off · tap to switch on";
+  const sun='<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></svg>';
+  const moon='<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11z"/></svg>';
+  const icon=state.theme==="dark"?moon:sun;
+  $("moreThemeIcon").innerHTML=icon;
+  const topIcon=$("themeToggleIcon");
+  if(topIcon)topIcon.innerHTML=icon;
+  $("moreLastSync").textContent="Ledgerly "+APP_VERSION+" · "+(state.lastSync?"last sync "+whenText(state.lastSync):"not synced yet");
+}
 
 /* ---------- accounts ---------- */
 function accountBalance(account){
@@ -215,7 +320,9 @@ function budgetAlerts(){
   localStorage.setItem(LS.alerts,signature);
 }
 function renderBudgets(){
-  budgetAlerts();const m=monthNow(),expenses=monthTx(m).filter(t=>t.type==="Expense");
+  budgetAlerts();const bm=$("budgetMonth");if(bm&&!bm.value)bm.value=monthNow();
+  const m=(bm&&bm.value)||monthNow(),expenses=monthTx(m).filter(t=>t.type==="Expense");
+  syncMonthLabels();
   $("budgetList").innerHTML=state.budgets.filter(b=>b.month===m).map(b=>{const spent=expenses.filter(t=>t.category===b.category).reduce((a,t)=>a+Number(t.amount),0),pct=b.limit?spent/b.limit*100:0;return `<article class="budget-card"><div class="budget-head"><strong>${esc(b.category)}</strong><div class="row-actions"><button class="small-action" data-edit-budget="${esc(b.id)}">Edit</button><button class="small-action" data-delete-budget="${esc(b.id)}">Delete</button></div></div><div class="budget-numbers"><span>${money(spent)} spent</span><strong>${money(b.limit)} limit</strong></div><div class="progress ${pct>100?"over":""}"><span style="width:${Math.min(pct,100)}%"></span></div><div class="budget-foot"><span>${Math.round(pct)}% used</span><span>${money(Math.max(0,Number(b.limit)-spent))} remaining</span></div></article>`;}).join("")||'<article class="panel empty-state">No budgets for this month. Create a budget to start tracking spending limits.</article>';
 }
 
@@ -252,16 +359,42 @@ function fundModal(g){
 }
 
 /* ---------- dashboard & transactions ---------- */
+function moneyInsight(rows,m){
+  const inc=sum(rows,"Income"),exp=sum(rows,"Expense"),net=inc-exp;
+  if(!rows.length)return `<p class="insight-empty">No activity recorded for <strong>${esc(monthLabel(m))}</strong> yet. Add income or expenses and a short money-flow summary will appear here.</p>`;
+  const incMap=new Map();rows.filter(t=>t.type==="Income").forEach(t=>incMap.set(t.category,(incMap.get(t.category)||0)+Number(t.amount||0)));
+  const topInc=[...incMap].sort((a,b)=>b[1]-a[1])[0];
+  const topExp=[...catTotals(rows)].sort((a,b)=>b[1]-a[1])[0];
+  const rate=inc>0?net/inc*100:0,bits=[];
+  bits.push(`In ${esc(monthLabel(m))} you earned <strong>${money(inc)}</strong> and spent <strong>${money(exp)}</strong>`+(net>=0?`, keeping <strong>${money(net)}</strong> (${rate.toFixed(0)}% savings rate).`:` — a shortfall of <strong>${money(-net)}</strong>.`));
+  if(topExp)bits.push(`Most spending went to <strong>${esc(topExp[0])}</strong> (${money(topExp[1])}, ${exp?Math.round(topExp[1]/exp*100):0}% of expenses).`);
+  if(topInc)bits.push(`Income came mainly from <strong>${esc(topInc[0])}</strong> (${money(topInc[1])}).`);
+  const prevExp=sum(monthTx(addMonths(m,-1)),"Expense");
+  if(prevExp>0){const d=(exp-prevExp)/prevExp*100;bits.push(`Spending is <strong>${Math.abs(d).toFixed(0)}% ${d>=0?"higher":"lower"}</strong> than last month.`);}
+  const mb=state.budgets.filter(b=>b.month===m);
+  if(mb.length){
+    const over=mb.filter(b=>rows.filter(t=>t.type==="Expense"&&t.category===b.category).reduce((a,t)=>a+Number(t.amount||0),0)>Number(b.limit));
+    bits.push(over.length?`<span class="insight-warn">Budget alert:</span> ${over.map(b=>esc(b.category)).join(", ")} ${over.length===1?"is":"are"} over the limit.`:`All ${mb.length} category budget${mb.length===1?" is":"s are"} within limits.`);
+  }
+  return `<p>${bits.join(" ")}</p>`;
+}
 function renderDashboard(){
-  const m=$("dashMonth").value||monthNow();$("dashMonth").value=m;const rows=monthTx(m),inc=sum(rows,"Income"),exp=sum(rows,"Expense");
+  const m=$("dashMonth").value||monthNow();$("dashMonth").value=m;syncMonthLabels();const rows=monthTx(m),inc=sum(rows,"Income"),exp=sum(rows,"Expense");
   $("totalBalance").textContent=money(totalBalance());$("totalIncome").textContent=money(inc);$("totalExpense").textContent=money(exp);$("netFlow").textContent=money(inc-exp);
+  const ins=$("insightText");if(ins)ins.innerHTML=moneyInsight(rows,m);
   const days=new Date(Number(m.slice(0,4)),Number(m.slice(5,7)),0).getDate(),labels=Array.from({length:days},(_,i)=>String(i+1));
   const byDay=type=>labels.map((_,i)=>rows.filter(t=>t.type===type&&Number(String(t.date).slice(8,10))===i+1).reduce((a,t)=>a+Number(t.amount),0));
-  chart("cashflowChart","line",{labels,datasets:[{label:"Income",data:byDay("Income"),borderColor:"#f5f5f5",backgroundColor:"#f5f5f518",fill:true,tension:.35},{label:"Expenses",data:byDay("Expense"),borderColor:"#ff2638",backgroundColor:"#ff263818",fill:true,tension:.35}]});
+  const palette=chartPalette();
+  chart("cashflowChart","line",{labels,datasets:[{label:"Income",data:byDay("Income"),borderColor:palette.income,backgroundColor:palette.income+"18",fill:true,tension:.35},{label:"Expenses",data:byDay("Expense"),borderColor:palette.expense,backgroundColor:palette.expense+"18",fill:true,tension:.35}]});
   const cats=[...catTotals(rows)].map(([name,value])=>({name,value})).filter(x=>x.value>0).sort((a,b)=>b.value-a.value);
-  chart("categoryChart","doughnut",{labels:cats.map(x=>x.name),datasets:[{data:cats.map(x=>x.value),backgroundColor:["#ff2638","#f5f5f5","#a6a6a6","#b51222","#777777","#e65b68","#d0d0d0","#7d1c26"],borderWidth:0}]});
-  $("categoryLegend").innerHTML=cats.slice(0,5).map((x,i)=>`<div class="legend-item"><span class="legend-name"><i class="legend-dot" style="background:${["#6879ed","#22a77b","#f0a45a","#d8799c","#8c78d6"][i]}"></i>${esc(x.name)}</span><strong>${money(x.value)}</strong></div>`).join("")||'<div class="empty-state">No expenses this month.</div>';
-  $("recentRows").innerHTML=[...state.transactions].sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,6).map(transactionRow).join("")||'<tr><td colspan="5" class="empty-state">No transactions recorded yet.</td></tr>';
+  chart("categoryChart","doughnut",{labels:cats.map(x=>x.name),datasets:[{data:cats.map(x=>x.value),backgroundColor:palette.cats,borderWidth:0}]});
+  $("categoryLegend").innerHTML=cats.slice(0,5).map((x,i)=>`<div class="legend-item"><span class="legend-name"><i class="legend-dot" style="background:${palette.cats[i]}"></i>${esc(x.name)}</span><strong>${money(x.value)}</strong></div>`).join("")||'<div class="empty-state">No expenses this month.</div>';
+  const recent=[...state.transactions].sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,6);
+  $("recentRows").innerHTML=recent.map(transactionRow).join("")||'<tr><td colspan="5" class="empty-state">No transactions recorded yet.</td></tr>';
+  $("recentCards").innerHTML=recent.map(recentCard).join("")||'<div class="empty-state">No transactions recorded yet.</div>';
+}
+function recentCard(t){
+  return `<button type="button" class="recent-row" data-edit-tx="${esc(t.id)}"><span class="recent-main"><strong>${esc(t.description||t.category)}</strong><small>${esc(t.category)} · ${esc(t.account)}</small></span><span class="recent-side"><strong class="amount ${t.type.toLowerCase()}">${t.type==="Income"?"+":"−"}${money(t.amount)}</strong><small>${fmtDate(t.date)}</small></span></button>`;
 }
 function txSub(t){return esc(t.category)+(t.splitId?" · split":"")+(t.notes?" · note":"");}
 function transactionRow(t){return `<tr><td><span class="tx-title">${esc(t.description||t.category)}</span><span class="tx-sub">${txSub(t)}</span></td><td>${esc(t.account)}</td><td>${fmtDate(t.date)}</td><td class="amount ${t.type.toLowerCase()}">${t.type==="Income"?"+":"−"}${money(t.amount)}</td><td><button class="small-action" data-edit-tx="${esc(t.id)}">Edit</button></td></tr>`;}
@@ -277,6 +410,7 @@ function fillSelect(el,values,label){
   el.value=values.includes(cur)?cur:"";
 }
 function renderTransactions(){
+  syncMonthLabels();
   fillSelect($("accountFilter"),accountNames(),"All accounts");
   fillSelect($("categoryFilter"),[...new Set([...state.categories.map(c=>c.name),...state.transactions.map(t=>t.category)].filter(Boolean))].sort(),"All categories");
   const q=$("transactionSearch").value.toLowerCase(),type=$("typeFilter").value,acc=$("accountFilter").value,cat=$("categoryFilter").value,m=$("transactionMonth").value;
@@ -294,7 +428,16 @@ function renderRecurring(){
   $("recurringEmpty").classList.toggle("hidden",state.recurring.length>0);
 }
 function renderCategories(){
-  for(const type of ["Income","Expense"]){const target=$(type==="Income"?"incomeCategories":"expenseCategories");target.innerHTML=state.categories.filter(c=>c.type===type).map(c=>`<div class="category-row"><span><i class="legend-dot" style="display:inline-block;background:${esc(c.color||"#8290a8")};margin-right:9px"></i>${esc(c.name)}</span><div class="row-actions"><button class="small-action" data-edit-cat="${esc(c.id)}">Edit</button><button class="small-action" data-delete-cat="${esc(c.id)}">Delete</button></div></div>`).join("")||'<div class="empty-state">No categories.</div>';}
+  const m=monthNow();
+  for(const type of ["Income","Expense"]){
+    const target=$(type==="Income"?"incomeCategories":"expenseCategories");
+    target.innerHTML=state.categories.filter(c=>c.type===type).map(c=>{
+      const bud=type==="Expense"?state.budgets.find(b=>b.month===m&&b.category===c.name):null;
+      const budgetNote=bud?` <span class="cat-budget">${money(bud.limit)}/mo</span>`:"";
+      const budgetBtn=type==="Expense"?`<button class="small-action" data-set-budget="${esc(c.name)}">${bud?"Edit budget":"Set budget"}</button>`:"";
+      return `<div class="category-row"><span><i class="legend-dot" style="display:inline-block;background:${esc(c.color||"#8290a8")};margin-right:9px"></i>${esc(c.name)}${budgetNote}</span><div class="row-actions">${budgetBtn}<button class="small-action" data-edit-cat="${esc(c.id)}">Edit</button><button class="small-action" data-delete-cat="${esc(c.id)}">Delete</button></div></div>`;
+    }).join("")||'<div class="empty-state">No categories.</div>';
+  }
 }
 
 /* ---------- reports ---------- */
@@ -325,7 +468,7 @@ function renderReports(){
   if(sel.dataset.sig!==list.join()){sel.dataset.sig=list.join();sel.innerHTML=list.map(y=>`<option>${y}</option>`).join("");sel.value=list.includes(cur)?cur:list[0];}
   $("reportMonth").value=$("reportMonth").value||monthNow();
   const r=reportData(),year=r.mode==="year";
-  $("reportMonth").classList.toggle("hidden",year);sel.classList.toggle("hidden",!year);
+  syncMonthLabels();const monthField=$("reportMonthField");if(monthField)monthField.classList.toggle("hidden",year);sel.classList.toggle("hidden",!year);
   const inc=sum(r.rows,"Income"),exp=sum(r.rows,"Expense"),pInc=sum(r.prev,"Income"),pExp=sum(r.prev,"Expense");
   const rate=inc?(inc-exp)/inc*100:0,pRate=pInc?(pInc-pExp)/pInc*100:0;
   $("reportIncome").textContent=money(inc);$("reportExpense").textContent=money(exp);$("savingsRate").textContent=rate.toFixed(1)+"%";
@@ -336,7 +479,8 @@ function renderReports(){
   $("reportCategories").innerHTML=cats.map(([name,value])=>`<div class="report-cat"><span>${esc(name)} ${deltaHtml(value,prevCats.get(name)||0,r.prevLabel,false).replace(/ vs .*?<\/span>/,"</span>")}</span><strong>${money(value)}</strong><div class="progress"><span style="width:${value/max*100}%"></span></div></div>`).join("")||'<div class="empty-state">No expenses for this period.</div>';
   const s=periodSeries(r);
   $("trendTitle").textContent=year?"Month by month":"Monthly trend";$("trendSub").textContent=year?"Income and expenses in "+r.label:"Six months ending "+monthLabel(r.key);
-  chart("trendChart","bar",{labels:s.labels,datasets:[{label:"Income",data:s.income,backgroundColor:"#f5f5f5",borderRadius:5},{label:"Expenses",data:s.expense,backgroundColor:"#ff2638",borderRadius:5}]});
+  const palette=chartPalette();
+  chart("trendChart","bar",{labels:s.labels,datasets:[{label:"Income",data:s.income,backgroundColor:palette.income,borderRadius:5},{label:"Expenses",data:s.expense,backgroundColor:palette.expense,borderRadius:5}]});
   $("yearBreakdown").classList.toggle("hidden",!year);
   if(year){
     $("yearTableBody").innerHTML=s.months.map((m,i)=>`<tr><td>${s.labels[i]}</td><td class="amount income">${money(s.income[i])}</td><td class="amount expense">${money(s.expense[i])}</td><td class="amount">${money(s.income[i]-s.expense[i])}</td></tr>`).join("")+`<tr class="total-row"><td>TOTAL</td><td class="amount income">${money(inc)}</td><td class="amount expense">${money(exp)}</td><td class="amount">${money(inc-exp)}</td></tr>`;
@@ -422,7 +566,7 @@ function txModal(existing={}){
    field("Amount (PHP)","amount",input("amount",existing.amount||"","number",'min="0.01" step="0.01" inputmode="decimal" required'))+
    field("Category","category",`<select id="f_category" name="category" required>${categoryOptions(type,existing.category)}</select>`)+
    field("Account","account",select("account",accs,acc))+
-   field("Date","date",input("date",existing.date||today(),"date","required"))+
+   field("Date","date",input("date",toYmd(existing.date)||today(),"date","required"))+
    field("Description","description",input("description",existing.description||"","text",'list="descList" autocomplete="off" placeholder="e.g. Grocery shopping"')+`<datalist id="descList">${descs.map(d=>`<option value="${esc(d)}">`).join("")}</datalist>`,true)+
    field("Notes / receipt no. (optional)","notes",textarea("notes",existing.notes||"",'placeholder="Receipt number, store, reminder…"'),true)+splitUi,
    async d=>{
@@ -461,11 +605,20 @@ function transferModal(existing={}){
    field("From account","fromAccount",select("fromAccount",names,existing.fromAccount||names[0]))+
    field("To account","toAccount",select("toAccount",names,existing.toAccount||names[1]))+
    field("Amount (PHP)","amount",input("amount",existing.amount||"","number",'min="0.01" step="0.01" inputmode="decimal" required'))+
-   field("Date","date",input("date",existing.date||today(),"date","required"))+
+   field("Date","date",input("date",toYmd(existing.date)||today(),"date","required"))+
    field("Description","description",input("description",existing.description||"","text",'placeholder="e.g. Move funds to savings"'),true),
    async d=>{if(d.fromAccount===d.toAccount)throw new Error("Choose two different accounts.");save("transfer",{...existing,...d,amount:Number(d.amount)},"Transfer saved.");closeModal();});
 }
-function budgetModal(existing={}){const cats=state.categories.filter(c=>c.type==="Expense").map(c=>c.name);openModal(existing.id?"Edit budget":"Create monthly budget",field("Month","month",input("month",existing.month||monthNow(),"month","required"))+field("Category","category",select("category",cats,existing.category||cats[0]))+field("Budget limit (PHP)","limit",input("limit",existing.limit||"","number",'min="0.01" step="0.01" inputmode="decimal" required'),true),async d=>{save("budget",{...existing,...d,limit:Number(d.limit)},"Budget saved.");closeModal();});}
+function budgetModal(existing={}){
+  const cats=state.categories.filter(c=>c.type==="Expense").map(c=>c.name);
+  if(!cats.length){toast("Add an expense category first, then set a budget.");return;}
+  const month=existing.month||$("budgetMonth")?.value||monthNow();
+  openModal(existing.id?"Edit budget":"Create monthly budget",
+    field("Month","month",input("month",month,"month","required"))+
+    field("Category","category",select("category",cats,existing.category||cats[0]))+
+    field("Budget limit (PHP)","limit",input("limit",existing.limit||"","number",'min="0.01" step="0.01" inputmode="decimal" required'),true),
+    async d=>{save("budget",{...existing,...d,limit:Number(d.limit)},"Budget saved.");closeModal();});
+}
 function recurringModal(existing={}){
   const type=existing.type||"Expense";openModal(existing.id?"Edit recurring schedule":"Add recurring schedule",field("Type","type",select("type",["Expense","Income"],type))+field("Amount (PHP)","amount",input("amount",existing.amount||"","number",'min="0.01" step="0.01" inputmode="decimal" required'))+field("Category","category",`<select id="f_category" name="category">${categoryOptions(type,existing.category)}</select>`)+field("Account","account",select("account",accountNames(),existing.account||accountNames()[0]))+field("Frequency","frequency",select("frequency",["Daily","Weekly","Monthly","Yearly"],existing.frequency||"Monthly"))+field("Start / next date","nextDate",input("nextDate",existing.nextDate||today(),"date","required"))+field("Description","description",input("description",existing.description||"","text"),true)+field("Status","active",select("active",["true","false"],String(existing.active!==false))),async d=>{save("recurring",{...existing,...d,amount:Number(d.amount),active:d.active==="true",startDate:existing.startDate||d.nextDate},"Schedule saved.");closeModal();});
   $("f_type").addEventListener("change",()=>{$("f_category").innerHTML=categoryOptions($("f_type").value,"");});
@@ -480,18 +633,30 @@ function accountModal(existing={}){
 }
 function categoryModal(existing={}){openModal(existing.id?"Edit category":"Add category",field("Type","type",select("type",["Income","Expense"],existing.type||"Expense"))+field("Name","name",input("name",existing.name||"","text","required"))+field("Color","color",input("color",existing.color||"#6879ed","color")),async d=>{save("category",{...existing,...d},"Category saved.");closeModal();});}
 function settingsModal(){
-  const pending=outbox.length,rejected=failed.length;
+  const pending=outbox.length,rejected=failed.length,badDates=state.transactions.filter(t=>t.date&&!toYmd(t.date)).length;
   openModal("Settings & sync",
-   `<div class="field full"><div class="settings-list">
+   `     <div class="field full"><div class="settings-list">
+     <div class="set-row"><span>App version</span><strong>${APP_VERSION}</strong></div>
      <div class="set-row"><span>Status</span><strong>${esc($("syncText").textContent)}</strong></div>
      <div class="set-row"><span>Last sync</span><strong>${state.lastSync?esc(whenText(state.lastSync)):"Never"}</strong></div>
      <div class="set-row"><span>Waiting to upload</span><strong>${pending}</strong></div>
      <div class="set-row"><span>Rejected changes</span><strong>${rejected}</strong></div>
+     <div class="set-row"><span>Unreadable dates</span><strong>${badDates}</strong></div>
      <div class="set-row"><span>Saved on this device</span><strong>${state.transactions.length} transactions</strong></div></div></div>
-    <div class="field full settings-actions"><button type="button" class="secondary-btn" id="setSync">↻ Sync now</button>${rejected?'<button type="button" class="secondary-btn" id="setRetry">Retry rejected</button><button type="button" class="secondary-btn" id="setDiscard">Discard rejected</button>':""}<button type="button" class="secondary-btn" id="setClear">Clear saved copy</button></div>
-    <div class="field full"><div class="helper-note">Changes made offline are stored on this device and uploaded automatically when you are online and the app is open. To change the Google Sheets connection, edit config.js.</div></div>`,async()=>{});
+    <div class="field full settings-actions"><button type="button" class="secondary-btn" id="setSync">↻ Sync now</button>${rejected?'<button type="button" class="secondary-btn" id="setRetry">Retry rejected</button><button type="button" class="secondary-btn" id="setDiscard">Discard rejected</button>':""}<button type="button" class="secondary-btn" id="setUpdate">⇧ Force update app</button><button type="button" class="secondary-btn" id="setClear">Clear saved copy</button></div>
+    <div class="field full"><div class="helper-note">Changes made offline are stored on this device and uploaded automatically when you are online and the app is open. If icons, dates, or layout look outdated after an update, tap Force update app once. To change the Google Sheets connection, edit config.js.</div></div>`,async()=>{});
   $("saveModal").classList.add("hidden");$("cancelModal").textContent="Close";
   $("setSync").onclick=()=>{closeModal();sync();};
+  $("setUpdate").onclick=async()=>{
+    toast("Updating app…");
+    try{
+      const regs=await navigator.serviceWorker?.getRegistrations?.()||[];
+      await Promise.all(regs.map(r=>r.unregister()));
+      const keys=await caches.keys();
+      await Promise.all(keys.map(k=>caches.delete(k)));
+    }catch(e){}
+    location.reload();
+  };
   if(rejected){
     $("setRetry").onclick=()=>{outbox.push(...failed.map(o=>({...o,tries:0})));failed=[];persistQueue();closeModal();sync();};
     $("setDiscard").onclick=()=>{if(confirm("Discard changes Google Sheets rejected? They will not be uploaded."))failed=[],persistQueue(),closeModal(),updateSyncUI();};
@@ -560,6 +725,7 @@ document.addEventListener("click",e=>{
   if(b.dataset.deleteTx)remove("transaction",b.dataset.deleteTx);
   if(b.dataset.editBudget){const x=state.budgets.find(y=>y.id===b.dataset.editBudget);if(x)budgetModal(x);}
   if(b.dataset.deleteBudget)remove("budget",b.dataset.deleteBudget);
+  if(b.dataset.setBudget){const cat=b.dataset.setBudget,m=$("budgetMonth")?.value||monthNow();const x=state.budgets.find(y=>y.month===m&&y.category===cat);budgetModal(x||{category:cat,month:m});}
   if(b.dataset.editRec){const x=state.recurring.find(y=>y.id===b.dataset.editRec);if(x)recurringModal(x);}
   if(b.dataset.deleteRec)remove("recurring",b.dataset.deleteRec);
   if(b.dataset.editCat){const x=state.categories.find(y=>y.id===b.dataset.editCat);if(x)categoryModal(x);}
@@ -573,21 +739,39 @@ $("quickTransfer").onclick=$("accountTransfer").onclick=()=>transferModal();
 $("backupExport").onclick=exportBackup;
 $("backupImportBtn").onclick=()=>$("backupFile").click();
 $("backupFile").onchange=e=>{const f=e.target.files[0];if(f)restoreBackup(f);e.target.value="";};
-$("addBudget").onclick=()=>budgetModal();$("addRecurring").onclick=()=>recurringModal();$("addCategory").onclick=()=>categoryModal();$("addGoal").onclick=()=>goalModal();
+$("addBudget").onclick=()=>budgetModal({month:$("budgetMonth")?.value||monthNow()});$("addRecurring").onclick=()=>recurringModal();$("addCategory").onclick=()=>categoryModal();$("addGoal").onclick=()=>goalModal();
 $("closeModal").onclick=$("cancelModal").onclick=closeModal;
 $("modalBackdrop").addEventListener("click",e=>{if(e.target===$("modalBackdrop"))closeModal();});
-$("dashMonth").value=monthNow();$("reportMonth").value=monthNow();
+$("dashMonth").value=monthNow();$("reportMonth").value=monthNow();const budgetMonthEl=$("budgetMonth");if(budgetMonthEl)budgetMonthEl.value=monthNow();
 $("dashMonth").onchange=renderDashboard;
+if(budgetMonthEl)budgetMonthEl.addEventListener("change",renderBudgets);
 ["reportMode","reportMonth","reportYear"].forEach(id=>$(id).addEventListener("change",renderReports));
 ["transactionSearch","typeFilter","accountFilter","categoryFilter","transactionMonth"].forEach(id=>$(id).addEventListener("input",renderTransactions));
 $("clearFilters").onclick=()=>{["transactionSearch","typeFilter","accountFilter","categoryFilter","transactionMonth"].forEach(id=>$(id).value="");renderTransactions();};
 $("exportCsv").onclick=exportCsv;$("exportPdf").onclick=exportPdf;
-$("themeToggle").onclick=()=>{state.theme=state.theme==="dark"?"light":"dark";localStorage.setItem(LS.theme,state.theme);document.documentElement.dataset.theme=state.theme;renderAll();};
+function toggleTheme(){
+  state.theme=state.theme==="dark"?"light":"dark";
+  localStorage.setItem(LS.theme,state.theme);
+  document.documentElement.dataset.theme=state.theme;
+  renderAll();updateMoreSheet();
+}
+$("themeToggle").onclick=toggleTheme;
+$("moreTheme").onclick=toggleTheme;
 document.documentElement.dataset.theme=state.theme;
 $("mobileMenu").onclick=()=>$("sidebar").classList.contains("open")?closeSidebar():openSidebar();
-$("bnMore").onclick=openSidebar;$("scrim").onclick=closeSidebar;
+$("bnMore").onclick=()=>$("moreSheet").classList.contains("hidden")?openMoreSheet():closeMoreSheet();
+$("closeMore").onclick=closeMoreSheet;
+$("moreSheetBackdrop").onclick=closeMoreSheet;
+$("moreSettings").onclick=()=>{closeMoreSheet();settingsModal();};
+$("moreTransfer").onclick=()=>{closeMoreSheet();transferModal();};
+$("scrim").onclick=closeSidebar;
 $("settingsBtn").onclick=settingsModal;
 $("syncChip").onclick=settingsModal;
+document.addEventListener("keydown",e=>{
+  if(e.key!=="Escape")return;
+  if(!$("moreSheet").classList.contains("hidden"))closeMoreSheet();
+  else if(!$("modalBackdrop").classList.contains("hidden"))closeModal();
+});
 initSwipe($("transactionCards"));
 
 window.addEventListener("online",()=>{toast("Back online — syncing…");sync();});
@@ -596,7 +780,7 @@ document.addEventListener("visibilitychange",()=>{if(document.visibilityState===
 setInterval(()=>{if(document.visibilityState==="visible"&&navigator.onLine)sync({silent:true});},5*60*1000);
 
 /* ---------- start: show saved copy instantly, then refresh in the background ---------- */
-renderAll();updateSyncUI();
+normalizeDates();persistCache();renderAll();updateSyncUI();syncNav();updateMoreSheet();
 if(launchAction){ if(cached&&state.categories.length) runLaunchAction(); else pendingLaunch=true; }
 sync();
 })();
