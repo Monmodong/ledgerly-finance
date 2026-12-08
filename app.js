@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id);
 
 /* ---------- constants & storage ---------- */
 const APP_VERSION="v14";
-const EXPECTED_BACKEND="v7";
+const EXPECTED_BACKEND="v8";
 const LS = {theme:"ledgerly-theme-v2",alerts:"ledgerly-budget-alerts",cache:"ledgerly-cache-v2",outbox:"ledgerly-outbox-v1",failed:"ledgerly-failed-v1",lastSync:"ledgerly-last-sync",cardRem:"ledgerly-card-reminder",lastAcc:"ledgerly-last-account",accColors:"ledgerly-account-colors-v1"};
 const ENTITY_KEY = {transaction:"transactions",category:"categories",budget:"budgets",recurring:"recurring",account:"accounts",transfer:"transfers",goal:"goals",debt:"debts"};
 const DATA_KEYS = Object.values(ENTITY_KEY);
@@ -268,7 +268,7 @@ async function sync({silent=false}={}){
     if(f.busy) return;
     if(!f.ok){ if(f.error&&!f.network&&!silent) toast(f.error.message); return; }
     await api("processRecurring");
-    const d=await api("getAll");state.backendVersion=typeof d._version==="string"?d._version:"";state.backendChecked=true;if(state.backendVersion!==EXPECTED_BACKEND&&!state.backendWarned){state.backendWarned=true;toast(`Backend ${state.backendVersion||"is outdated"}. Update Code.gs to v7 for bills and auto/manual posting, then run setupSpreadsheet().`);}
+    const d=await api("getAll");state.backendVersion=typeof d._version==="string"?d._version:"";state.backendChecked=true;if(state.backendVersion!==EXPECTED_BACKEND&&!state.backendWarned){state.backendWarned=true;toast(`Backend ${state.backendVersion||"is outdated"}. Update Code.gs to v8 (widget summary and bills), then run setupSpreadsheet().`);}
     const merged={};DATA_KEYS.forEach(k=>merged[k]=Array.isArray(d[k])?d[k]:[]);
     outbox.forEach(op=>applyOp(merged,op));        // keep anything queued while we were fetching
     normalizeDates(merged);
@@ -357,9 +357,7 @@ function cardOutstanding(){
   return round2(state.accounts.filter(a=>isCard(a)).reduce((a,acc)=>a+Math.max(0,accountBalance(acc)),0));
 }
 function renderAccounts(){
-  $("accountGrid").innerHTML=state.accounts.map(a=>{const bal=accountBalance(a),card=isCard(a),color=accountColor(a);
-    const due=card&&Number(a.dueDay)>0?` · due day ${Number(a.dueDay)}`:"";
-    return `<article class="account-card" style="--acc-from:${color.from};--acc-to:${color.to}"><div class="account-card-top"><span class="account-symbol">${card?"▤":"₱"}</span><span class="type-pill">${esc(a.kind||"Account")}</span></div><div class="account-name">${esc(a.name)}</div><div class="account-balance ${card?"expense-text":""}">${money(Math.abs(bal))}</div><div class="account-caption">${card?(bal>0?"Outstanding balance":"Credit balance"):"Available balance"}${due}</div><div class="account-card-foot"><span>Opening: ${money(a.openingBalance)}</span><button class="small-action" data-edit-account="${esc(a.id)}">${card?"Set balance & due day":"Set opening balance"}</button></div></article>`;}).join("")||'<div class="empty-state">No accounts configured.</div>';
+  renderWallet();
   $("dashboardAccounts").innerHTML=state.accounts.map(a=>{const bal=accountBalance(a),card=isCard(a),color=accountColor(a);return `<div class="account-mini" style="--acc-dot:${color.from}"><span class="account-mini-name"><i class="acc-dot"></i>${esc(a.name)}</span><strong class="${card?"expense-text":""}">${money(Math.abs(bal))}</strong><small>${card?"Outstanding":"Available"}</small></div>`;}).join("");
   const trs=[...state.transfers].sort((a,b)=>String(b.date).localeCompare(String(a.date)));
   $("transferRows").innerHTML=trs.slice(0,30).map(t=>`<tr><td>${fmtDate(t.date)}</td><td>${esc(t.fromAccount)}</td><td>${esc(t.toAccount)}</td><td>${esc(t.description||"—")}</td><td class="amount">${money(t.amount)}</td><td><div class="row-actions"><button class="small-action" data-edit-transfer="${esc(t.id)}">Edit</button><button class="small-action" data-delete-transfer="${esc(t.id)}">Delete</button></div></td></tr>`).join("");
@@ -1290,14 +1288,20 @@ function accountModal(existing={}){
     return `<div class="color-group"><div class="color-group-title">${group}</div><div class="color-swatches">${items.map(({c,i})=>`<div class="color-option"><button type="button" class="color-swatch ${i===colorIdx?"active":""}" data-acc-color="${i}" aria-label="${esc(c.name)}" title="${esc(c.name)}" style="background:linear-gradient(135deg,${c.from},${c.to})"></button><span class="color-label">${esc(c.label||c.name)}</span></div>`).join("")}</div></div>`;
   }).join("");
   const colorField=field("Card color","accColor",`<div class="color-groups" id="accSwatches">${swatchGroups}</div><input type="hidden" id="f_accColor" name="accColor" value="${colorIdx}"><div class="color-note">Brand colors are for identification. Saved on this device.</div>`,true);
-  openModal(card?"Credit card settings":"Set opening balance",field("Account","name",`<input value="${esc(existing.name)}" disabled>`)+
+  let photo=accountPhotos[existing.id]||null,photoChanged=false;
+  openModal(card?"Credit card settings":"Edit account",field("Account","name",`<input value="${esc(existing.name)}" disabled>`)+
    field(card?"Opening outstanding balance (PHP)":"Opening balance (PHP)","openingBalance",input("openingBalance",existing.openingBalance||0,"number",'step="0.01" inputmode="decimal" required'),!card)+
    (card?field("Payment due day of month","dueDay",input("dueDay",existing.dueDay||"","number",'min="1" max="31" step="1" inputmode="numeric" placeholder="e.g. 15"')):"")+
    colorField+
+   field("Card photo (optional)","accPhoto",`<div class="photo-pick"><div class="photo-prev" id="accPhotoPrev" style="${photo?`background-image:url('${photo}')`:""}"></div><div><input type="file" id="accPhoto" accept="image/*"><button type="button" class="small-action" id="accPhotoClear">Remove photo</button><div class="color-note">Shown on this card. Saved on this device only.</div></div></div>`,true)+
    (card?`<div class="field full"><div class="helper-note">With a due day set, Ledgerly reminds you in the app within 5 days of the due date while a balance is outstanding.</div></div>`:""),
    async d=>{
     if(existing.id){accountColors[existing.id]=Number(d.accColor);writeLS(LS.accColors,accountColors);}
+    if(existing.id&&photoChanged){if(photo)accountPhotos[existing.id]=photo;else delete accountPhotos[existing.id];try{writeLS(LS_PHOTOS,accountPhotos);}catch{toast("That photo is too large to store on this device.");}}
     save("account",{...existing,openingBalance:Number(d.openingBalance),dueDay:card&&d.dueDay?Number(d.dueDay):""},"Account saved.");closeModal();});
+  const pf=$("accPhoto");
+  if(pf)pf.addEventListener("change",async()=>{const f=pf.files&&pf.files[0];if(!f)return;try{photo=await resizePhoto(f);photoChanged=true;$("accPhotoPrev").style.backgroundImage=`url('${photo}')`;}catch{toast("Could not read that image.");}});
+  const pc=$("accPhotoClear");if(pc)pc.onclick=()=>{photo=null;photoChanged=true;$("accPhotoPrev").style.backgroundImage="";};
   const sw=$("accSwatches");
   if(sw)sw.addEventListener("click",e=>{const b=e.target.closest("[data-acc-color]");if(!b)return;sw.querySelectorAll(".color-swatch").forEach(x=>x.classList.toggle("active",x===b));$("f_accColor").value=b.dataset.accColor;});
 }
@@ -1526,6 +1530,98 @@ function renderPayoffPlanner(){
   $("payoffSummary").textContent=extra>0?(saveI>0?`Paying ${money(extra)} extra a month on ${target.name} (highest APR) saves about ${money(saveI)} in interest${saveM?` and finishes ${saveM} months sooner`:""}.`:`Extra goes to ${target.name}, your highest-APR debt.`):"Enter an extra monthly amount to see how much sooner you could finish and how much interest you'd save.";
 }
 document.addEventListener("input",e=>{if(e.target&&e.target.id==="extraPay"){localStorage.setItem(LS_EXTRA,String(Math.max(0,Number(e.target.value)||0)));renderPayoffPlanner();}});
+
+
+/* ---------- wallet-style accounts page ---------- */
+const LS_PHOTOS="ledgerly-card-photos";
+let accountPhotos=readLS(LS_PHOTOS,{});
+let walletFilter="all",walletView=localStorage.getItem("ledgerly-wallet-view")||"stack",hideBal=localStorage.getItem("ledgerly-hide-bal")==="1";
+const walletOpen=new Set(),walletClosed=new Set(JSON.parse(localStorage.getItem("ledgerly-wallet-closed")||"[]"));
+const WALLET_GROUPS=[{key:"Cash",label:"Cash",chip:"Cash"},{key:"E-wallet",label:"E-wallets",chip:"E-wallets"},{key:"Bank",label:"Bank accounts",chip:"Bank accounts"},{key:"Credit Card",label:"Credit cards",chip:"Credit cards"},{key:"Other",label:"Other accounts",chip:"Other"}];
+const kindKey=a=>isCard(a)?"Credit Card":(["Cash","E-wallet","Bank"].includes(a.kind)?a.kind:"Other");
+const wMoney=v=>hideBal?"₱ • • • •":money(v);
+const isLightHex=h=>{const m=/^#?([0-9a-f]{6})$/i.exec(String(h||""));if(!m)return false;const n=parseInt(m[1],16),r=n>>16,g=(n>>8)&255,b=n&255;return (0.299*r+0.587*g+0.114*b)>170;};
+const KIND_SVG={
+ "Cash":'<svg viewBox="0 0 24 24" width="18" height="18"><rect x="3" y="7" width="18" height="10" rx="2"/><circle cx="12" cy="12" r="2.2"/></svg>',
+ "E-wallet":'<svg viewBox="0 0 24 24" width="18" height="18"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M16 12.5h2"/><path d="M3 9.5h18"/></svg>',
+ "Bank":'<svg viewBox="0 0 24 24" width="18" height="18"><path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/></svg>',
+ "Credit Card":'<svg viewBox="0 0 24 24" width="18" height="18"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10.5h18M7 15h3"/></svg>',
+ "Other":'<svg viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="12" r="8"/></svg>'};
+function resizePhoto(file){
+  return new Promise((res,rej)=>{
+    const fr=new FileReader();
+    fr.onerror=rej;
+    fr.onload=()=>{const img=new Image();img.onerror=rej;img.onload=()=>{
+      const max=900,sc=Math.min(1,max/Math.max(img.width,img.height)),c=document.createElement("canvas");
+      c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);
+      c.getContext("2d").drawImage(img,0,0,c.width,c.height);res(c.toDataURL("image/jpeg",.72));};img.src=fr.result;};
+    fr.readAsDataURL(file);
+  });
+}
+function walletCard(a){
+  const bal=accountBalance(a),card=isCard(a),col=accountColor(a),photo=accountPhotos[a.id],k=kindKey(a);
+  const light=!photo&&isLightHex(col.from),due=card&&Number(a.dueDay)>0?` · due day ${Number(a.dueDay)}`:"";
+  const bg=photo?`background-image:linear-gradient(180deg,rgba(0,0,0,.18),rgba(0,0,0,.6)),url('${photo}')`:`background:linear-gradient(135deg,${col.from},${col.to})`;
+  const m=wMoney(Math.abs(bal));
+  return `<article class="wcard ${light?"light":""} ${walletOpen.has(a.id)?"open":""}" data-wcard="${esc(a.id)}" style="${bg}"><div class="wc-top"><span class="wc-name"><i>${KIND_SVG[k]}</i>${esc(a.name)}</span><span class="wc-strip-bal ${card?"owed":""}">${m}</span></div><div class="wc-bot"><div class="wc-bal ${card?"owed":""}">${m}<small>${card?(bal>0?"Outstanding balance":"Credit balance"):"Available balance"}${due}</small></div><div class="wc-actions"><button type="button" class="wc-btn" data-edit-account="${esc(a.id)}">Edit</button><button type="button" class="wc-btn main" data-open-account="${esc(a.id)}">Open account ›</button></div></div></article>`;
+}
+function walletRow(a){
+  const bal=accountBalance(a),card=isCard(a),col=accountColor(a);
+  return `<div class="wrow" data-row-acc="${esc(a.id)}" style="--acc-dot:${col.from}"><span class="wr-dot"></span><div><strong>${esc(a.name)}</strong><small>${esc(card?"Credit card":(a.kind||"Account"))}${card&&Number(a.dueDay)>0?" · due day "+Number(a.dueDay):""}</small></div><span class="wr-bal ${card?"owed":""}">${wMoney(Math.abs(bal))}</span><button type="button" class="wc-btn" data-open-account="${esc(a.id)}">Open ›</button></div>`;
+}
+function renderWallet(){
+  const host=$("accountGrid");if(!host)return;
+  const accs=state.accounts;
+  const assets=round2(accs.filter(a=>!isCard(a)).reduce((t,a)=>t+accountBalance(a),0));
+  const debtTot=round2(state.debts.reduce((t,d)=>t+(Number(d.balance)>0?Number(d.balance):0),0));
+  const liab=round2(cardOutstanding()+debtTot),net=round2(assets-liab);
+  $("walletNet").textContent=(hideBal?"₱ • • • •":(net<0?"-":"")+money(Math.abs(net)));
+  $("walletAssets").textContent=wMoney(assets);$("walletLiab").textContent=wMoney(liab);
+  $("walletEye").innerHTML=hideBal?'<svg viewBox="0 0 24 24" width="20" height="20"><path d="M3 3l18 18M10.6 6.2A9.8 9.8 0 0 1 12 6c5 0 8.5 4 9.5 6a12 12 0 0 1-2.6 3.3M6.4 7.6C4.3 9 3 11 2.5 12c1 2 4.5 6 9.5 6 1.5 0 2.9-.4 4.1-1M9.9 10a3 3 0 0 0 4.1 4.1"/></svg>':'<svg viewBox="0 0 24 24" width="20" height="20"><path d="M2.5 12c1-2 4.5-6 9.5-6s8.5 4 9.5 6c-1 2-4.5 6-9.5 6s-8.5-4-9.5-6z"/><circle cx="12" cy="12" r="3"/></svg>';
+  $("walletEye").setAttribute("aria-label",hideBal?"Show balances":"Hide balances");
+  const present=WALLET_GROUPS.filter(g=>accs.some(a=>kindKey(a)===g.key));
+  if(walletFilter!=="all"&&!present.some(g=>g.key===walletFilter))walletFilter="all";
+  $("walletChips").innerHTML=`<button class="wchip ${walletFilter==="all"?"active":""}" data-wfilter="all">All</button>`+present.map(g=>`<button class="wchip ${walletFilter===g.key?"active":""}" data-wfilter="${g.key}">${g.chip}</button>`).join("");
+  const shown=walletFilter==="all"?accs:accs.filter(a=>kindKey(a)===walletFilter);
+  $("walletCount").textContent=`${shown.length} account${shown.length===1?"":"s"}`;
+  document.querySelectorAll("#walletViews [data-wview]").forEach(b=>b.classList.toggle("active",b.dataset.wview===walletView));
+  host.className="wallet-groups view-"+walletView;
+  host.innerHTML=present.filter(g=>walletFilter==="all"||walletFilter===g.key).map(g=>{
+    const list=shown.filter(a=>kindKey(a)===g.key),closed=walletClosed.has(g.key);
+    const tot=round2(list.reduce((t,a)=>t+(g.key==="Credit Card"?-1:1)*accountBalance(a),0));
+    const body=walletView==="list"?`<div class="wlist">${list.map(walletRow).join("")}</div>`:`<div class="${walletView==="stack"?"wstack":walletView==="grid"?"wgrid":"wcards"}">${list.map(walletCard).join("")}</div>`;
+    return `<section class="wgroup ${closed?"collapsed":""}"><button type="button" class="wg-head" data-wgroup="${g.key}"><span>${g.label}<svg viewBox="0 0 24 24" width="16" height="16"><path d="M6 9l6 6 6-6"/></svg></span><strong>${g.key==="Credit Card"&&tot<0?"-":""}${wMoney(Math.abs(tot))}</strong></button>${closed?"":body}</section>`;
+  }).join("")||'<div class="empty-state">No accounts yet. Tap ＋ to add one.</div>';
+}
+function addAccountModal(){
+  openModal("Add account",
+   field("Name","name",input("name","","text",'required maxlength="40" placeholder="e.g. GoTyme, BDO Savings"'))+
+   field("Type","kind",select("kind",["Cash","E-wallet","Bank","Credit Card"],"E-wallet"))+
+   field("Opening balance (PHP)","openingBalance",input("openingBalance","0","number",'step="0.01" inputmode="decimal"'))+
+   field("Payment due day (credit cards)","dueDay",input("dueDay","","number",'min="1" max="31" step="1" inputmode="numeric" placeholder="e.g. 15"')),
+   async d=>{
+    const name=String(d.name||"").trim();
+    if(!name)throw new Error("Enter an account name.");
+    if(state.accounts.some(a=>a.name.toLowerCase()===name.toLowerCase()))throw new Error("An account with that name already exists.");
+    const card=d.kind==="Credit Card";
+    save("account",{id:uid(),name,kind:d.kind,openingBalance:Number(d.openingBalance)||0,dueDay:card&&d.dueDay?Number(d.dueDay):""},"Account added.");
+    closeModal();
+  });
+}
+document.addEventListener("click",e=>{
+  const t=e.target;
+  const f=t.closest("[data-wfilter]");if(f){walletFilter=f.dataset.wfilter;renderWallet();return;}
+  const v=t.closest("[data-wview]");if(v){walletView=v.dataset.wview;localStorage.setItem("ledgerly-wallet-view",walletView);renderWallet();return;}
+  if(t.closest("#walletEye")){hideBal=!hideBal;localStorage.setItem("ledgerly-hide-bal",hideBal?"1":"0");renderWallet();return;}
+  if(t.closest("#walletAdd")){addAccountModal();return;}
+  const g=t.closest("[data-wgroup]");if(g){const k=g.dataset.wgroup;walletClosed.has(k)?walletClosed.delete(k):walletClosed.add(k);localStorage.setItem("ledgerly-wallet-closed",JSON.stringify([...walletClosed]));renderWallet();return;}
+  const o=t.closest("[data-open-account]");
+  if(o){const a=state.accounts.find(x=>x.id===o.dataset.openAccount);if(a){page("transactions");const sel=$("accountFilter");sel.value=a.name;const mo=$("transactionMonth");if(mo)mo.value="";sel.dispatchEvent(new Event("change"));}return;}
+  const wr=t.closest("[data-row-acc]");if(wr&&!t.closest("button")){const a=state.accounts.find(x=>x.id===wr.dataset.rowAcc);if(a)accountModal(a);return;}
+  if(t.closest("[data-edit-account]"))return;
+  const c=t.closest(".wstack .wcard");
+  if(c){const id=c.dataset.wcard;walletOpen.has(id)?walletOpen.delete(id):walletOpen.add(id);c.classList.toggle("open",walletOpen.has(id));}
+});
 
 /* ---------- rendering ---------- */
 function renderAll(){
