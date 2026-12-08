@@ -164,7 +164,7 @@ body.sheet-open{overflow:hidden}
 .icon-btn{display:grid;place-items:center}
 .icon-btn svg{width:18px;height:18px}
 .primary-btn svg,.secondary-btn svg{width:16px;height:16px;stroke-width:1.9}
-.bn-item>span{display:grid;place-items:center;height:20px;width:20px}
+.bn-item>span{display:flex;align-items:flex-start;justify-content:center;height:20px;width:20px}
 .bn-item svg{width:20px;height:20px}
 .bn-add svg{width:26px;height:26px;stroke:#fff;stroke-width:2}
 .more-tile>span{display:grid;place-items:center;width:34px;height:34px;border-radius:8px;background:var(--surface);border:1px solid var(--line);margin-bottom:8px;color:var(--muted)}
@@ -538,3 +538,36 @@ html[data-theme] .toolbar>.primary-btn,html[data-theme] .toolbar>#quickAdd{align
 html[data-theme] .bn-item.active{background:transparent;box-shadow:none}
 html[data-theme] .bn-add{background:var(--primary);color:var(--on-primary);border-radius:18px}
 html[data-theme] .bn-add svg{stroke:currentColor}
+
+/* brand badges for e-wallet / bank accounts */
+.acc-badge{position:relative;overflow:hidden;--bc:#e60012;display:inline-grid;place-items:center;flex:0 0 auto;min-width:30px;height:30px;padding:0 6px;border-radius:9px;background:#fff;color:var(--bc);font-style:normal;font-weight:800;font-size:15px;line-height:1;letter-spacing:-.02em;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.acc-badge.ew{border-radius:50%;width:30px;padding:0}
+.acc-badge.long{font-size:10px;letter-spacing:-.04em;min-width:36px}
+.acc-badge.sm{min-width:17px;height:17px;padding:0 3px;font-size:9px;border-radius:5px;margin-right:6px;vertical-align:-4px;box-shadow:0 0 0 1px rgba(0,0,0,.12)}
+.acc-badge.sm.ew{width:17px;padding:0;border-radius:50%}
+.acc-badge.sm.long{font-size:6px;min-width:22px}
+.wc-name i.acc-badge{opacity:1}
+.wrow .acc-badge{box-shadow:0 0 0 1px var(--line)}
+
+/* official brand logos: icons/brands/<name>.svg|png ; brand fonts (optional): fonts/<name>.woff2|ttf */
+@font-face{font-family:'BF-gcash';src:local('GCash'),url('fonts/gcash.woff2') format('woff2'),url('fonts/gcash.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'BF-maya';src:local('Maya'),url('fonts/maya.woff2') format('woff2'),url('fonts/maya.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'BF-maribank';src:local('MariBank'),url('fonts/maribank.woff2') format('woff2'),url('fonts/maribank.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'BF-gotyme';src:local('GoTyme'),url('fonts/gotyme.woff2') format('woff2'),url('fonts/gotyme.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'BF-grabpay';src:local('GrabPay'),url('fonts/grabpay.woff2') format('woff2'),url('fonts/grabpay.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'BF-shopeepay';src:local('ShopeePay'),url('fonts/shopeepay.woff2') format('woff2'),url('fonts/shopeepay.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'BF-coinsph';src:local('Coins.ph'),url('fonts/coinsph.woff2') format('woff2'),url('fonts/coinsph.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'BF-palawanpay';src:local('PalawanPay'),url('fonts/palawanpay.woff2') format('woff2'),url('fonts/palawanpay.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'BF-bdo';src:local('BDO'),url('fonts/bdo.woff2') format('woff2'),url('fonts/bdo.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'BF-bpi';src:local('BPI'),url('fonts/bpi.woff2') format('woff2'),url('fonts/bpi.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'BF-metrobank';src:local('Metrobank'),url('fonts/metrobank.woff2') format('woff2'),url('fonts/metrobank.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'BF-unionbank';src:local('UnionBank'),url('fonts/unionbank.woff2') format('woff2'),url('fonts/unionbank.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'BF-pnb';src:local('PNB'),url('fonts/pnb.woff2') format('woff2'),url('fonts/pnb.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'BF-securitybank';src:local('Security'),url('fonts/securitybank.woff2') format('woff2'),url('fonts/securitybank.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'BF-landbank';src:local('Landbank'),url('fonts/landbank.woff2') format('woff2'),url('fonts/landbank.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'BF-rcbc';src:local('RCBC'),url('fonts/rcbc.woff2') format('woff2'),url('fonts/rcbc.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'BF-cimb';src:local('CIMB'),url('fonts/cimb.woff2') format('woff2'),url('fonts/cimb.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'BF-tonik';src:local('Tonik'),url('fonts/tonik.woff2') format('woff2'),url('fonts/tonik.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'BF-chinabank';src:local('ChinaBank'),url('fonts/chinabank.woff2') format('woff2'),url('fonts/chinabank.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'BF-eastwest';src:local('EastWest'),url('fonts/eastwest.woff2') format('woff2'),url('fonts/eastwest.ttf') format('truetype');font-display:swap}
+.acc-logo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#fff;border-radius:inherit}

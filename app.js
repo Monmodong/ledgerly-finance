@@ -58,6 +58,35 @@ function accountColorIndex(a){
   return (i<0?0:i)%6;
 }
 const accountColor = a => ACCOUNT_PALETTE[accountColorIndex(a)];
+/* ---------- brand templates (e-wallets & banks): monogram badge + typeface ---------- */
+const FONT_POP="Poppins,'Google Sans Flex',sans-serif",FONT_MON="Montserrat,'Google Sans Flex',sans-serif",FONT_NUN="Nunito,'Google Sans Flex',sans-serif";
+const BRAND_SLUG={"GCash": "gcash", "Maya": "maya", "MariBank": "maribank", "GoTyme": "gotyme", "GrabPay": "grabpay", "ShopeePay": "shopeepay", "Coins.ph": "coinsph", "PalawanPay": "palawanpay", "BDO": "bdo", "BPI": "bpi", "Metrobank": "metrobank", "UnionBank": "unionbank", "PNB": "pnb", "Security": "securitybank", "Landbank": "landbank", "RCBC": "rcbc", "CIMB": "cimb", "Tonik": "tonik", "ChinaBank": "chinabank", "EastWest": "eastwest"};
+const BRAND_STYLE={
+  "GCash":{mark:"G",font:FONT_POP,full:"GCash"},"Maya":{mark:"m",font:FONT_NUN,full:"Maya"},
+  "MariBank":{mark:"M",font:FONT_MON,full:"MariBank"},"GoTyme":{mark:"G",font:FONT_POP,full:"GoTyme"},
+  "GrabPay":{mark:"G",font:FONT_MON,full:"GrabPay"},"ShopeePay":{mark:"S",font:FONT_POP,full:"ShopeePay"},
+  "Coins.ph":{mark:"C",font:FONT_MON,full:"Coins.ph"},"PalawanPay":{mark:"P",font:FONT_MON,full:"PalawanPay"},
+  "BDO":{mark:"BDO",font:FONT_MON,full:"BDO"},"BPI":{mark:"BPI",font:FONT_MON,full:"BPI"},
+  "Metrobank":{mark:"M",font:FONT_MON,full:"Metrobank"},"UnionBank":{mark:"UB",font:FONT_MON,full:"UnionBank"},
+  "PNB":{mark:"PNB",font:FONT_MON,full:"PNB"},"Security":{mark:"SB",font:FONT_MON,full:"Security Bank"},
+  "Landbank":{mark:"LB",font:FONT_MON,full:"Landbank"},"RCBC":{mark:"RCBC",font:FONT_MON,full:"RCBC"},
+  "CIMB":{mark:"CIMB",font:FONT_MON,full:"CIMB"},"Tonik":{mark:"T",font:FONT_POP,full:"Tonik"},
+  "ChinaBank":{mark:"CB",font:FONT_MON,full:"ChinaBank"},"EastWest":{mark:"EW",font:FONT_MON,full:"EastWest Bank"}
+};
+function brandOf(a){
+  if(!a)return null;
+  const p=ACCOUNT_PALETTE.find(c=>c.match&&c.match.test(a.name||""));
+  if(!p||!BRAND_STYLE[p.name])return null;
+  const slug=BRAND_SLUG[p.name],b=BRAND_STYLE[p.name];
+  return {...b,slug,font:"'BF-"+slug+"',"+b.font,pal:p,wallet:p.group==="E-wallets"};
+}
+function brandBadge(a,small){
+  const b=brandOf(a);if(!b)return "";
+  return `<i class="acc-badge ${b.wallet?"ew":"bk"} ${small?"sm":""} ${b.mark.length>2?"long":""}" style="--bc:${b.pal.from};font-family:${b.font}" aria-hidden="true">${esc(b.mark)}<img class="acc-logo" src="icons/brands/${b.slug}.svg" alt="" loading="lazy" onerror="if(!this.dataset.t){this.dataset.t=1;this.src='icons/brands/${b.slug}.png';}else{this.remove();}"></i>`;
+}
+const accountByName=n=>state.accounts.find(a=>normAcc(a.name)===normAcc(n));
+const accMini=n=>brandBadge(accountByName(n),true);
+
 const cached = readLS(LS.cache,null);
 if (cached) DATA_KEYS.forEach(k => { state[k] = Array.isArray(cached[k]) ? cached[k] : []; });
 const persistCache = () => writeLS(LS.cache,Object.fromEntries(DATA_KEYS.map(k => [k,state[k]])));
@@ -358,7 +387,7 @@ function cardOutstanding(){
 }
 function renderAccounts(){
   renderWallet();
-  $("dashboardAccounts").innerHTML=state.accounts.map(a=>{const bal=accountBalance(a),card=isCard(a),color=accountColor(a);return `<div class="account-mini" style="--acc-dot:${color.from}"><span class="account-mini-name"><i class="acc-dot"></i>${esc(a.name)}</span><strong class="${card?"expense-text":""}">${money(Math.abs(bal))}</strong><small>${card?"Outstanding":"Available"}</small></div>`;}).join("");
+  $("dashboardAccounts").innerHTML=state.accounts.map(a=>{const bal=accountBalance(a),card=isCard(a),color=accountColor(a);return `<div class="account-mini" style="--acc-dot:${color.from}"><span class="account-mini-name">${brandBadge(a,true)||`<i class="acc-dot"></i>`}${esc(a.name)}</span><strong class="${card?"expense-text":""}">${money(Math.abs(bal))}</strong><small>${card?"Outstanding":"Available"}</small></div>`;}).join("");
   const trs=[...state.transfers].sort((a,b)=>String(b.date).localeCompare(String(a.date)));
   $("transferRows").innerHTML=trs.slice(0,30).map(t=>`<tr><td>${fmtDate(t.date)}</td><td>${esc(t.fromAccount)}</td><td>${esc(t.toAccount)}</td><td>${esc(t.description||"—")}</td><td class="amount">${money(t.amount)}</td><td><div class="row-actions"><button class="small-action" data-edit-transfer="${esc(t.id)}">Edit</button><button class="small-action" data-delete-transfer="${esc(t.id)}">Delete</button></div></td></tr>`).join("");
   $("transferEmpty").classList.toggle("hidden",trs.length>0);
@@ -849,7 +878,7 @@ function txSub(t){return esc(t.category)+(t.splitId?" · split":"")+(t.notes?" �
 function transactionRow(t){return `<tr><td><span class="tx-title">${esc(t.description||t.category)}</span><span class="tx-sub">${txSub(t)}</span></td><td>${esc(t.account)}</td><td>${fmtDate(t.date)}</td><td class="amount ${t.type.toLowerCase()}">${t.type==="Income"?"+":"−"}${money(t.amount)}</td><td><button class="small-action" data-edit-tx="${esc(t.id)}">Edit</button></td></tr>`;}
 function txCard(t){
   const id=esc(t.id);
-  return `<div class="swipe-item"><div class="swipe-actions"><button class="swipe-btn edit" data-edit-tx="${id}">Edit</button><button class="swipe-btn del" data-delete-tx="${id}">Delete</button></div><div class="swipe-content" data-tap-tx="${id}"><div class="tx-card-main"><strong>${esc(t.description||t.category)}</strong><span class="tx-sub">${esc(t.category)} · ${esc(t.account)}${t.splitId?" · split":""}${t.location?" · "+esc(t.location):""}</span>${t.notes?`<span class="tx-note">${esc(t.notes)}</span>`:""}</div><div class="tx-card-side"><span class="amount ${t.type.toLowerCase()}">${t.type==="Income"?"+":"−"}${money(t.amount)}</span><span class="tx-sub">${fmtDate(t.date)}</span></div></div></div>`;
+  return `<div class="swipe-item"><div class="swipe-actions"><button class="swipe-btn edit" data-edit-tx="${id}">Edit</button><button class="swipe-btn del" data-delete-tx="${id}">Delete</button></div><div class="swipe-content" data-tap-tx="${id}"><div class="tx-card-main"><strong>${esc(t.description||t.category)}</strong><span class="tx-sub">${esc(t.category)} · ${accMini(t.account)}${esc(t.account)}${t.splitId?" · split":""}${t.location?" · "+esc(t.location):""}</span>${t.notes?`<span class="tx-note">${esc(t.notes)}</span>`:""}</div><div class="tx-card-side"><span class="amount ${t.type.toLowerCase()}">${t.type==="Income"?"+":"−"}${money(t.amount)}</span><span class="tx-sub">${fmtDate(t.date)}</span></div></div></div>`;
 }
 function fillSelect(el,values,label){
   const sig=values.join("\u0001");
@@ -858,14 +887,15 @@ function fillSelect(el,values,label){
   el.innerHTML=`<option value="">${label}</option>`+values.map(v=>`<option>${esc(v)}</option>`).join("");
   el.value=values.includes(cur)?cur:"";
 }
+const normAcc=v=>String(v??"").trim().toLowerCase();
 function renderTransactions(){
   syncMonthLabels();
   fillSelect($("accountFilter"),accountNames(),"All accounts");
   fillSelect($("categoryFilter"),[...new Set([...state.categories.map(c=>c.name),...state.transactions.map(t=>t.category)].filter(Boolean))].sort(),"All categories");
   const q=$("transactionSearch").value.toLowerCase(),type=$("typeFilter").value,acc=$("accountFilter").value,cat=$("categoryFilter").value,m=$("transactionMonth").value;
-  const rows=state.transactions.filter(t=>(!type||t.type===type)&&(!acc||t.account===acc)&&(!cat||t.category===cat)&&(!m||String(t.date).slice(0,7)===m)&&[t.description,t.category,t.account,t.notes,t.location].join(" ").toLowerCase().includes(q)).sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(b.createdAt||"").localeCompare(String(a.createdAt||"")));
+  const rows=state.transactions.filter(t=>(!type||t.type===type)&&(!acc||normAcc(t.account)===normAcc(acc))&&(!cat||t.category===cat)&&(!m||String(t.date).slice(0,7)===m)&&[t.description,t.category,t.account,t.notes,t.location].join(" ").toLowerCase().includes(q)).sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(b.createdAt||"").localeCompare(String(a.createdAt||"")));
   const shown=rows.slice(0,400);
-  $("transactionRows").innerHTML=shown.map(t=>`<tr><td><span class="tx-title">${esc(t.description||t.category)}</span><span class="tx-sub">${txSub(t)}</span></td><td>${esc(t.category)}</td><td>${esc(t.account)}</td><td>${fmtDate(t.date)}</td><td class="amount ${t.type.toLowerCase()}">${t.type==="Income"?"+":"−"}${money(t.amount)}</td><td><div class="row-actions"><button class="small-action" data-edit-tx="${esc(t.id)}">Edit</button><button class="small-action" data-delete-tx="${esc(t.id)}">Delete</button></div></td></tr>`).join("");
+  $("transactionRows").innerHTML=shown.map(t=>`<tr><td><span class="tx-title">${esc(t.description||t.category)}</span><span class="tx-sub">${txSub(t)}</span></td><td>${esc(t.category)}</td><td>${accMini(t.account)}${esc(t.account)}</td><td>${fmtDate(t.date)}</td><td class="amount ${t.type.toLowerCase()}">${t.type==="Income"?"+":"−"}${money(t.amount)}</td><td><div class="row-actions"><button class="small-action" data-edit-tx="${esc(t.id)}">Edit</button><button class="small-action" data-delete-tx="${esc(t.id)}">Delete</button></div></td></tr>`).join("");
   $("transactionCards").innerHTML=shown.map(txCard).join("");
   $("transactionEmpty").classList.toggle("hidden",rows.length>0);
   $("transactionCount").textContent=rows.length?`${rows.length} transaction${rows.length===1?"":"s"}${rows.length>shown.length?" · showing latest "+shown.length:""} · net ${money(sum(rows,"Income")-sum(rows,"Expense"))}`:"";
@@ -1564,11 +1594,11 @@ function walletCard(a){
   const light=!photo&&isLightHex(col.from),due=card&&Number(a.dueDay)>0?` · due day ${Number(a.dueDay)}`:"";
   const bg=photo?`background-image:linear-gradient(180deg,rgba(0,0,0,.18),rgba(0,0,0,.6)),url('${photo}')`:`background:linear-gradient(135deg,${col.from},${col.to})`;
   const m=wMoney(Math.abs(bal));
-  return `<article class="wcard ${light?"light":""} ${walletOpen.has(a.id)?"open":""}" data-wcard="${esc(a.id)}" style="${bg}"><div class="wc-top"><span class="wc-name"><i>${KIND_SVG[k]}</i>${esc(a.name)}</span><span class="wc-strip-bal ${card?"owed":""}">${m}</span></div><div class="wc-bot"><div class="wc-bal ${card?"owed":""}">${m}<small>${card?(bal>0?"Outstanding balance":"Credit balance"):"Available balance"}${due}</small></div><div class="wc-actions"><button type="button" class="wc-btn" data-edit-account="${esc(a.id)}">Edit</button><button type="button" class="wc-btn main" data-open-account="${esc(a.id)}">Open account ›</button></div></div></article>`;
+  return `<article class="wcard ${light?"light":""} ${walletOpen.has(a.id)?"open":""}" data-wcard="${esc(a.id)}" style="${bg}"><div class="wc-top"><span class="wc-name"${brandOf(a)?` style="font-family:${brandOf(a).font}"`:""}>${brandBadge(a)||`<i>${KIND_SVG[k]}</i>`}${esc(a.name)}</span><span class="wc-strip-bal ${card?"owed":""}">${m}</span></div><div class="wc-bot"><div class="wc-bal ${card?"owed":""}">${m}<small>${card?(bal>0?"Outstanding balance":"Credit balance"):"Available balance"}${due}</small></div><div class="wc-actions"><button type="button" class="wc-btn" data-edit-account="${esc(a.id)}">Edit</button><button type="button" class="wc-btn main" data-open-account="${esc(a.id)}">Open account ›</button></div></div></article>`;
 }
 function walletRow(a){
   const bal=accountBalance(a),card=isCard(a),col=accountColor(a);
-  return `<div class="wrow" data-row-acc="${esc(a.id)}" style="--acc-dot:${col.from}"><span class="wr-dot"></span><div><strong>${esc(a.name)}</strong><small>${esc(card?"Credit card":(a.kind||"Account"))}${card&&Number(a.dueDay)>0?" · due day "+Number(a.dueDay):""}</small></div><span class="wr-bal ${card?"owed":""}">${wMoney(Math.abs(bal))}</span><button type="button" class="wc-btn" data-open-account="${esc(a.id)}">Open ›</button></div>`;
+  return `<div class="wrow" data-row-acc="${esc(a.id)}" style="--acc-dot:${col.from}">${brandBadge(a)||`<span class="wr-dot"></span>`}<div><strong${brandOf(a)?` style="font-family:${brandOf(a).font}"`:""}>${esc(a.name)}</strong><small>${esc(card?"Credit card":(a.kind||"Account"))}${card&&Number(a.dueDay)>0?" · due day "+Number(a.dueDay):""}</small></div><span class="wr-bal ${card?"owed":""}">${wMoney(Math.abs(bal))}</span><button type="button" class="wc-btn" data-open-account="${esc(a.id)}">Open ›</button></div>`;
 }
 function renderWallet(){
   const host=$("accountGrid");if(!host)return;
@@ -1596,6 +1626,7 @@ function renderWallet(){
 }
 function addAccountModal(){
   openModal("Add account",
+   field("Template","template",`<select id="f_template" name="template"><option value="">Custom account</option>${["E-wallets","Banks"].map(g=>`<optgroup label="${g}">${ACCOUNT_PALETTE.filter(c=>c.group===g&&BRAND_STYLE[c.name]).map(c=>`<option value="${esc(c.name)}">${esc(BRAND_STYLE[c.name].full)}</option>`).join("")}</optgroup>`).join("")}</select>`,true)+
    field("Name","name",input("name","","text",'required maxlength="40" placeholder="e.g. GoTyme, BDO Savings"'))+
    field("Type","kind",select("kind",["Cash","E-wallet","Bank","Credit Card"],"E-wallet"))+
    field("Opening balance (PHP)","openingBalance",input("openingBalance","0","number",'step="0.01" inputmode="decimal"'))+
@@ -1608,6 +1639,11 @@ function addAccountModal(){
     save("account",{id:uid(),name,kind:d.kind,openingBalance:Number(d.openingBalance)||0,dueDay:card&&d.dueDay?Number(d.dueDay):""},"Account added.");
     closeModal();
   });
+  const tpl=$("f_template");
+  if(tpl)tpl.onchange=()=>{
+    const p=ACCOUNT_PALETTE.find(c=>c.name===tpl.value);if(!p)return;
+    $("f_name").value=BRAND_STYLE[p.name].full;$("f_kind").value=p.group==="Banks"?"Bank":"E-wallet";
+  };
 }
 document.addEventListener("click",e=>{
   const t=e.target;
@@ -1617,7 +1653,7 @@ document.addEventListener("click",e=>{
   if(t.closest("#walletAdd")){addAccountModal();return;}
   const g=t.closest("[data-wgroup]");if(g){const k=g.dataset.wgroup;walletClosed.has(k)?walletClosed.delete(k):walletClosed.add(k);localStorage.setItem("ledgerly-wallet-closed",JSON.stringify([...walletClosed]));renderWallet();return;}
   const o=t.closest("[data-open-account]");
-  if(o){const a=state.accounts.find(x=>x.id===o.dataset.openAccount);if(a){page("transactions");const sel=$("accountFilter");sel.value=a.name;const mo=$("transactionMonth");if(mo)mo.value="";sel.dispatchEvent(new Event("change"));}return;}
+  if(o){const a=state.accounts.find(x=>x.id===o.dataset.openAccount);if(a){page("transactions");["transactionSearch","typeFilter","categoryFilter","transactionMonth"].forEach(id=>{const el=$(id);if(el)el.value="";});const sel=$("accountFilter");sel.value=a.name;renderTransactions();}return;}
   const wr=t.closest("[data-row-acc]");if(wr&&!t.closest("button")){const a=state.accounts.find(x=>x.id===wr.dataset.rowAcc);if(a)accountModal(a);return;}
   if(t.closest("[data-edit-account]"))return;
   const c=t.closest(".wstack .wcard");
@@ -1710,7 +1746,7 @@ $("dashMonth").onchange=renderDashboard;
 const billsMonthEl=$("billsMonth");if(billsMonthEl){billsMonthEl.value=monthNow();billsMonthEl.addEventListener("change",renderBills);}
 if(budgetMonthEl)budgetMonthEl.addEventListener("change",()=>{renderBudgets();renderCategories();});
 ["reportMode","reportMonth","reportYear"].forEach(id=>$(id).addEventListener("change",renderReports));
-["transactionSearch","typeFilter","accountFilter","categoryFilter","transactionMonth"].forEach(id=>$(id).addEventListener("input",renderTransactions));
+["transactionSearch","typeFilter","accountFilter","categoryFilter","transactionMonth"].forEach(id=>["input","change"].forEach(ev=>$(id).addEventListener(ev,renderTransactions)));
 $("clearFilters").onclick=()=>{["transactionSearch","typeFilter","accountFilter","categoryFilter","transactionMonth"].forEach(id=>$(id).value="");renderTransactions();};
 $("exportCsv").onclick=exportCsv;$("exportPdf").onclick=exportPdf;
 function applyTheme(){
