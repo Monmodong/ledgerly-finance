@@ -1143,6 +1143,7 @@ function chart(id,type,data){
   if(typeof Chart==="undefined") return;
   const canvas=$(id);if(!canvas)return;if(state.charts[id])state.charts[id].destroy();
   const muted=getComputedStyle(document.body).getPropertyValue("--muted");
+  try{Chart.defaults.font.family=getComputedStyle(document.documentElement).getPropertyValue("--ui-font").trim()||"sans-serif";}catch{}
   state.charts[id]=new Chart(canvas,{type,data,options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:type!=="doughnut",position:"bottom",labels:{color:muted,usePointStyle:true,boxWidth:7,font:{size:10}}}},scales:type==="doughnut"?{}:{x:{grid:{display:false},ticks:{color:muted,maxTicksLimit:12}},y:{grid:{color:"rgba(130,145,170,.13)"},ticks:{color:muted,callback:v=>"₱"+Number(v).toLocaleString("en-PH")}}}}});
 }
 
@@ -1478,7 +1479,7 @@ document.addEventListener("click",e=>{
 /* items 1, 5: quick add chips and bills coming up */
 function renderHomeExtras(){
   renderNotices();
-  const qa=$("quickAdd");
+  const qa=$("homeQuickAdd");
   if(qa){
     const cutoff=new Date();cutoff.setDate(cutoff.getDate()-90);const cs=ymd(cutoff),map=new Map();
     state.transactions.filter(t=>t.description&&toYmd(t.date)>=cs&&!isDebtPaymentTx(t)&&!t.recurringId).sort(byRecent).forEach(t=>{
@@ -1486,7 +1487,7 @@ function renderHomeExtras(){
       if(!map.has(k))map.set(k,{t,n:0});map.get(k).n++;
     });
     const top=[...map.values()].filter(x=>x.n>=2).sort((a,b)=>b.n-a.n).slice(0,4);
-    qa.innerHTML=`<span class="qa-label">Quick add</span><button class="qa-chip" data-quick="Expense">＋ Expense</button><button class="qa-chip" data-quick="Income">＋ Income</button>`+top.map(x=>`<button class="qa-chip" data-quick-id="${esc(x.t.id)}">${esc(x.t.description)} <strong>${money(x.t.amount)}</strong></button>`).join("");
+    qa.innerHTML=`<span class="hq-label">Quick add</span><button class="hq-chip" data-quick="Expense">＋ Expense</button><button class="hq-chip" data-quick="Income">＋ Income</button>`+top.map(x=>`<button class="hq-chip" data-quick-id="${esc(x.t.id)}">${esc(x.t.description)} <strong>${money(x.t.amount)}</strong></button>`).join("");
   }
   const bp=$("billsSoonList");
   if(bp){

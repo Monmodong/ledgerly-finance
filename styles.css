@@ -386,53 +386,53 @@ html[data-theme="material"]{
   --bg:#141218;--surface:#1D1B20;--surface-2:#2B2930;--text:#E6E0E9;--muted:#CAC4D0;--line:#36343B;
   --primary:#D0BCFF;--primary-dark:#B69DF8;--on-primary:#381E72;--primary-container:#4F378B;--on-primary-container:#EADDFF;
   --sec-container:#4A4458;--on-sec-container:#E8DEF8;--green:#A8DB8F;--red:#F2B8B5;--sidebar:#1D1B20;color-scheme:dark}}
-[data-theme="material"] body{letter-spacing:0}
-[data-theme="material"] .sidebar{color:var(--text);border-right:0}
-[data-theme="material"] .brand{color:var(--text);letter-spacing:0}[data-theme="material"] .brand-light{color:var(--muted)}
-[data-theme="material"] .brand-mark{background:var(--primary);color:var(--on-primary)}
-[data-theme="material"] .nav-item{color:var(--muted);border-radius:999px;min-height:48px}
-[data-theme="material"] .nav-item:hover{background:color-mix(in srgb,var(--text) 8%,transparent)}
-[data-theme="material"] .nav-item.active{background:var(--sec-container);color:var(--on-sec-container);box-shadow:none}
-[data-theme="material"] .primary-btn{background:var(--primary);color:var(--on-primary);border-radius:999px;padding:11px 22px;box-shadow:none}
-[data-theme="material"] .primary-btn:hover{background:var(--primary-dark)}
-[data-theme="material"] .secondary-btn,[data-theme="material"] .icon-btn{border-radius:999px;background:var(--sec-container);color:var(--on-sec-container);border-color:transparent}
-[data-theme="material"] .summary-card,[data-theme="material"] .panel,[data-theme="material"] .budget-card,[data-theme="material"] .bill-card,[data-theme="material"] .goal-card{border-radius:20px;border-color:transparent;background:var(--surface);box-shadow:none}
-[data-theme="material"] .modal{border-radius:28px;background:var(--bg)}
-@media(max-width:760px){[data-theme="material"] .modal{border-radius:28px 28px 0 0}}
-[data-theme="material"] .balance-card{background:var(--primary-container);color:var(--on-primary-container);border-radius:28px}
-[data-theme="material"] .account-grid .account-card{border-radius:24px;box-shadow:none}
-[data-theme="material"] .account-mini{border-radius:16px;border-top-width:0;border-color:transparent}
-[data-theme="material"] .account-symbol{background:var(--primary-container);color:var(--on-primary-container);border-radius:50%}
-[data-theme="material"] .account-grid .account-card .account-symbol{background:rgba(255,255,255,.22);color:#fff}
-[data-theme="material"] .progress{border-radius:999px}[data-theme="material"] .progress span{background:var(--primary);border-radius:999px}
-[data-theme="material"] .progress.over span{background:var(--red)}
-[data-theme="material"] input,[data-theme="material"] select,[data-theme="material"] textarea{border-radius:14px;background:var(--surface-2);border-color:transparent}
-[data-theme="material"] input:focus,[data-theme="material"] select:focus,[data-theme="material"] textarea:focus{border-color:var(--primary);box-shadow:0 0 0 1px var(--primary)}
-[data-theme="material"] .month-field{border-radius:14px;background:var(--surface-2);border-color:transparent}
-[data-theme="material"] .check input{accent-color:var(--primary)}
-[data-theme="material"] .toast{background:#322F35;color:#F5EFF7;border-radius:12px}
-[data-theme="material"] .swipe-btn.del{background:var(--red);color:var(--bg)}
-[data-theme="material"] .small-action{border-radius:999px}[data-theme="material"] .small-action.primary{background:var(--primary);color:var(--on-primary)}
-[data-theme="material"] .bottom-nav{background:var(--surface-2);border-top:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
-[data-theme="material"] .bn-item.active span{color:var(--on-sec-container)}
-[data-theme="material"] .bn-add{background:var(--primary-container);color:var(--on-primary-container);border-radius:18px;box-shadow:0 3px 8px rgba(0,0,0,.2)}
-[data-theme="material"] .more-sheet-panel{background:var(--bg);border-radius:28px 28px 0 0;border-top:0}
-[data-theme="material"] .more-tile,[data-theme="material"] .more-row{border-radius:20px;border-color:transparent;background:var(--surface)}
-[data-theme="material"] .more-tile.active{background:var(--sec-container);border-color:transparent}
-[data-theme="material"] .more-row-icon{background:var(--primary-container);color:var(--on-primary-container);border-color:transparent}
-[data-theme="material"] .bill-card.overdue{border:1px solid var(--red)}[data-theme="material"] .bill-status.overdue,[data-theme="material"] .bill-var.over{color:var(--red)}
-[data-theme="material"] .map-canvas{border-radius:24px;border-color:transparent}
-[data-theme="material"] .sync-chip{border-radius:999px;background:var(--surface-2);border-color:transparent}
-[data-theme="material"] .balance-card .card-top,[data-theme="material"] .balance-card .metric-note,[data-theme="material"] .balance-card .metric{color:var(--on-primary-container)}
-[data-theme="material"] .balance-card .card-top .icon-chip,[data-theme="material"] .balance-card .card-icon{background:rgba(255,255,255,.45);color:var(--on-primary-container)}
-[data-theme="material"] .sync-card{background:var(--surface-2);border-radius:16px;color:var(--text)}
-[data-theme="material"] .sync-card small{color:var(--muted)}
+html[data-theme] body{letter-spacing:0}
+html[data-theme] .sidebar{color:var(--text);border-right:0}
+html[data-theme] .brand{color:var(--text);letter-spacing:0}html[data-theme] .brand-light{color:var(--muted)}
+html[data-theme] .brand-mark{background:var(--primary);color:var(--on-primary)}
+html[data-theme] .nav-item{color:var(--muted);border-radius:999px;min-height:48px}
+html[data-theme] .nav-item:hover{background:color-mix(in srgb,var(--text) 8%,transparent)}
+html[data-theme] .nav-item.active{background:var(--sec-container);color:var(--on-sec-container);box-shadow:none}
+html[data-theme] .primary-btn{background:var(--primary);color:var(--on-primary);border-radius:999px;padding:11px 22px;box-shadow:none}
+html[data-theme] .primary-btn:hover{background:var(--primary-dark)}
+html[data-theme] .secondary-btn,html[data-theme] .icon-btn{border-radius:999px;background:var(--sec-container);color:var(--on-sec-container);border-color:transparent}
+html[data-theme] .summary-card,html[data-theme] .panel,html[data-theme] .budget-card,html[data-theme] .bill-card,html[data-theme] .goal-card{border-radius:20px;border-color:transparent;background:var(--surface);box-shadow:none}
+html[data-theme] .modal{border-radius:28px;background:var(--bg)}
+@media(max-width:760px){html[data-theme] .modal{border-radius:28px 28px 0 0}}
+html[data-theme] .balance-card{background:var(--primary-container);color:var(--on-primary-container);border-radius:28px}
+html[data-theme] .account-grid .account-card{border-radius:24px;box-shadow:none}
+html[data-theme] .account-mini{border-radius:16px;border-top-width:0;border-color:transparent}
+html[data-theme] .account-symbol{background:var(--primary-container);color:var(--on-primary-container);border-radius:50%}
+html[data-theme] .account-grid .account-card .account-symbol{background:rgba(255,255,255,.22);color:#fff}
+html[data-theme] .progress{border-radius:999px}html[data-theme] .progress span{background:var(--primary);border-radius:999px}
+html[data-theme] .progress.over span{background:var(--red)}
+html[data-theme] input,html[data-theme] select,html[data-theme] textarea{border-radius:14px;background:var(--surface-2);border-color:transparent}
+html[data-theme] input:focus,html[data-theme] select:focus,html[data-theme] textarea:focus{border-color:var(--primary);box-shadow:0 0 0 1px var(--primary)}
+html[data-theme] .month-field{border-radius:14px;background:var(--surface-2);border-color:transparent}
+html[data-theme] .check input{accent-color:var(--primary)}
+html[data-theme] .toast{background:#322F35;color:#F5EFF7;border-radius:12px}
+html[data-theme] .swipe-btn.del{background:var(--red);color:var(--bg)}
+html[data-theme] .small-action{border-radius:999px}html[data-theme] .small-action.primary{background:var(--primary);color:var(--on-primary)}
+html[data-theme] .bottom-nav{background:var(--surface-2);border-top:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+html[data-theme] .bn-item.active span{color:var(--on-sec-container)}
+html[data-theme] .bn-add{background:var(--primary-container);color:var(--on-primary-container);border-radius:18px;box-shadow:0 3px 8px rgba(0,0,0,.2)}
+html[data-theme] .more-sheet-panel{background:var(--bg);border-radius:28px 28px 0 0;border-top:0}
+html[data-theme] .more-tile,html[data-theme] .more-row{border-radius:20px;border-color:transparent;background:var(--surface)}
+html[data-theme] .more-tile.active{background:var(--sec-container);border-color:transparent}
+html[data-theme] .more-row-icon{background:var(--primary-container);color:var(--on-primary-container);border-color:transparent}
+html[data-theme] .bill-card.overdue{border:1px solid var(--red)}html[data-theme] .bill-status.overdue,html[data-theme] .bill-var.over{color:var(--red)}
+html[data-theme] .map-canvas{border-radius:24px;border-color:transparent}
+html[data-theme] .sync-chip{border-radius:999px;background:var(--surface-2);border-color:transparent}
+html[data-theme] .balance-card .card-top,html[data-theme] .balance-card .metric-note,html[data-theme] .balance-card .metric{color:var(--on-primary-container)}
+html[data-theme] .balance-card .card-top .icon-chip,html[data-theme] .balance-card .card-icon{background:rgba(255,255,255,.45);color:var(--on-primary-container)}
+html[data-theme] .sync-card{background:var(--surface-2);border-radius:16px;color:var(--text)}
+html[data-theme] .sync-card small{color:var(--muted)}
 
 /* ---- v14 UX extras ---- */
 .toast.has-action{pointer-events:auto}.toast-action{margin-left:14px;background:transparent;border:0;color:inherit;font-weight:800;text-decoration:underline;padding:4px 2px}
-.quick-add{display:flex;gap:8px;overflow-x:auto;padding:2px 0 14px;margin-bottom:2px;-webkit-overflow-scrolling:touch;scrollbar-width:none}.quick-add::-webkit-scrollbar{display:none}
-.qa-label{align-self:center;color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.05em;white-space:nowrap}
-.qa-chip{flex:0 0 auto;border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:999px;padding:8px 14px;font-size:12px;white-space:nowrap}.qa-chip strong{color:var(--muted);margin-left:4px;font-weight:600}
+.home-quickadd{display:flex;gap:8px;overflow-x:auto;padding:2px 0 14px;margin-bottom:2px;-webkit-overflow-scrolling:touch;scrollbar-width:none}.home-quickadd::-webkit-scrollbar{display:none}
+.hq-label{align-self:center;color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.05em;white-space:nowrap}
+.hq-chip{flex:0 0 auto;border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:999px;padding:8px 14px;font-size:12px;white-space:nowrap}.hq-chip strong{color:var(--muted);margin-left:4px;font-weight:600}
 .alert-stack .budget-alert .row-actions{flex-wrap:wrap}.budget-alert.recap{background:var(--surface-2);border-color:var(--line);color:var(--text)}
 .soon-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--line)}.soon-row:last-child{border-bottom:0}.soon-row.overdue strong:first-child{color:var(--red)}
 .soon-row>div:first-child{min-width:0}.soon-row strong,.soon-row .tx-sub{display:block}.soon-right{display:flex;align-items:center;gap:10px;flex:0 0 auto}.soon-right strong{display:block}
@@ -440,7 +440,7 @@ html[data-theme="material"]{
 .payoff-row{display:flex;justify-content:space-between;gap:14px;padding:11px 0;border-bottom:1px solid var(--line)}.payoff-row:last-child{border-bottom:0}.payoff-row strong,.payoff-row .tx-sub{display:block}.payoff-note{font-size:12px;color:var(--muted);text-align:right;max-width:55%}
 .map-cluster{width:38px;height:38px;border-radius:50%;background:#e60012;color:#fff;border:3px solid #fff;display:grid;place-items:center;font-weight:800;font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.35)}
 .map-cluster-wrap{background:transparent;border:0}
-[data-theme="material"] .map-cluster{background:var(--primary);color:var(--on-primary)}
+html[data-theme] .map-cluster{background:var(--primary);color:var(--on-primary)}
 @media(max-width:760px){.soon-row{flex-wrap:wrap}.soon-right{width:100%;justify-content:space-between}.payoff-row{flex-direction:column;gap:6px}.payoff-note{text-align:left;max-width:100%}}
 
 /* ---- v14: wallet-style accounts page ---- */
@@ -454,7 +454,7 @@ html[data-theme="material"]{
 .wallet-split strong{display:block;font-size:20px;margin-top:4px;overflow-wrap:anywhere}
 .wallet-chips{display:flex;gap:8px;overflow-x:auto;padding:2px 0 14px;scrollbar-width:none}.wallet-chips::-webkit-scrollbar{display:none}
 .wchip{flex:0 0 auto;border:0;background:var(--surface-2);color:var(--text);border-radius:999px;padding:11px 20px;font-size:15px;white-space:nowrap}
-.wchip.active{background:var(--chip-active,#ffd9d1);color:#3a0b02;font-weight:600}
+.wchip.active{background:var(--sec-container);color:var(--on-sec-container);font-weight:600}
 .wallet-bar{display:flex;justify-content:space-between;align-items:center;margin:4px 0 14px}.wallet-bar span{font-size:17px;color:var(--text)}
 .wallet-views{display:flex;gap:2px;background:var(--surface-2);border-radius:999px;padding:4px}.wallet-views button{border:0;background:transparent;color:var(--muted);width:46px;height:40px;border-radius:999px;display:grid;place-items:center}.wallet-views button.active{background:var(--surface);color:var(--text)}
 .wg-head{width:100%;display:flex;justify-content:space-between;align-items:center;border:0;background:transparent;color:var(--text);font-size:17px;padding:12px 2px;text-align:left}
@@ -479,5 +479,62 @@ html[data-theme="material"]{
 .photo-pick{display:flex;gap:14px;align-items:center}.photo-prev{width:84px;height:56px;border-radius:12px;background:var(--surface-2) center/cover no-repeat;flex:0 0 auto}.photo-pick input[type=file]{max-width:100%;margin-bottom:6px}
 @media(min-width:900px){.wcards,.wstack{max-width:560px}.wgrid{max-width:720px}.wlist{max-width:720px}}
 @media(max-width:390px){.wallet-net{font-size:38px}.wallet-split strong{font-size:17px}.wc-name{font-size:18px}}
-[data-theme="material"] .wchip.active{background:var(--sec-container);color:var(--on-sec-container)}
-[data-theme="material"] .wallet-views button.active{background:var(--sec-container);color:var(--on-sec-container)}
+html[data-theme] .wchip.active{background:var(--sec-container);color:var(--on-sec-container)}
+html[data-theme] .wallet-views button.active{background:var(--sec-container);color:var(--on-sec-container)}
+
+/* ================= v14 design system (Material 3) — applies to every theme ================= */
+html[data-theme]{
+  --ui-font:"Google Sans Flex","Google Sans","Roboto Flex",Roboto,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-ui:var(--ui-font);--font-mono:var(--ui-font);
+  --r-xs:8px;--r-sm:12px;--r-md:16px;--r-lg:20px;--r-xl:28px;--r-full:999px;
+}
+html[data-theme="dark"]{--on-primary:#fff;--primary-container:#4a0a10;--on-primary-container:#ffdad9;--sec-container:#2c2c2e;--on-sec-container:#f2f2f2;--sidebar:#141414}
+html[data-theme="light"]{--on-primary:#fff;--primary-container:#ffdad6;--on-primary-container:#410002;--sec-container:#e4e4e1;--on-sec-container:#1b1b1b;--sidebar:#ededeb}
+/* one typeface everywhere (the legacy rules named Manrope / DM Sans / Space Grotesk explicitly) */
+html[data-theme] *{font-family:var(--ui-font) !important}
+html[data-theme] .amount,html[data-theme] .metric,html[data-theme] .money,html[data-theme] td,html[data-theme] .wc-bal,html[data-theme] .wallet-net{font-variant-numeric:tabular-nums}
+/* type scale */
+html[data-theme] body{font-size:14px;line-height:1.45;letter-spacing:0}
+html[data-theme] h1,html[data-theme] .topbar h1{font-size:26px;font-weight:500;letter-spacing:-.01em;line-height:1.2}
+html[data-theme] .section-intro h2{font-size:22px;font-weight:500;letter-spacing:-.005em}
+html[data-theme] .section-intro p,html[data-theme] .panel-heading p{font-size:13px;color:var(--muted);line-height:1.5}
+html[data-theme] .panel-heading h3{font-size:16px;font-weight:600;letter-spacing:0}
+html[data-theme] .metric{font-size:26px;font-weight:600;letter-spacing:-.01em}
+html[data-theme] .metric-note,html[data-theme] .tx-sub,html[data-theme] .helper-note{font-size:12px}
+html[data-theme] .eyebrow{font-size:11px;font-weight:600;letter-spacing:.08em}
+html[data-theme] .card-top{font-size:13px;font-weight:500}
+html[data-theme] .tx-title,html[data-theme] .amount{font-weight:600}
+html[data-theme] th{font-size:12px;font-weight:600;letter-spacing:.02em;text-transform:none}
+html[data-theme] td{font-size:13px}
+html[data-theme] label,html[data-theme] .field>label{font-size:12px;font-weight:500;letter-spacing:.01em;text-transform:none}
+/* shape + surface (tonal, no hard shadows) */
+html[data-theme] .type-pill,html[data-theme] .post-pill,html[data-theme] .bill-status,html[data-theme] .map-chip,html[data-theme] .badge{border-radius:var(--r-xs)}
+html[data-theme] .budget-alert{border-radius:var(--r-md)}
+html[data-theme] .table-wrap{border-radius:var(--r-md)}
+html[data-theme] .toolbar{border-radius:var(--r-lg)}
+html[data-theme] .section-intro{align-items:center}
+html[data-theme] .insight-card,html[data-theme] .safe-card{border-radius:var(--r-xl)}
+html[data-theme] .cash-plan,html[data-theme] .plan-tile,html[data-theme] .insight-tile{border-radius:var(--r-md)}
+html[data-theme] .goal-card,html[data-theme] .debt-card,html[data-theme] .debt-grid>*{border-radius:var(--r-lg)}
+html[data-theme] .topbar{border-bottom:0}
+/* navigation */
+html[data-theme] .bn-item{font-size:11px;font-weight:500;letter-spacing:.01em;gap:4px}
+html[data-theme] .bn-item.active{color:var(--text)}
+html[data-theme] .bn-item.active svg{background:var(--sec-container);border-radius:var(--r-full);padding:4px 16px;width:56px;height:28px;box-sizing:border-box}
+html[data-theme] .bn-item svg{transition:background .2s}
+html[data-theme] .sidebar .nav-item{font-size:14px;font-weight:500}
+html[data-theme] .more-tile strong{font-size:14px;font-weight:600}
+html[data-theme] .more-tile small{font-size:11px}
+/* buttons: filled / tonal / text */
+html[data-theme] button{letter-spacing:.01em}
+html[data-theme] .primary-btn,html[data-theme] .secondary-btn{font-weight:600;font-size:14px;min-height:40px}
+html[data-theme] .text-btn{color:var(--primary);font-weight:600;border-radius:var(--r-full)}
+/* modal / dialogs */
+html[data-theme] .modal h2{font-size:22px;font-weight:500}
+html[data-theme] .modal-backdrop{background:rgba(0,0,0,.5)}
+/* charts + leaflet popups follow the type system */
+html[data-theme] .leaflet-popup-content-wrapper{border-radius:var(--r-md)}
+html[data-theme] .toolbar>.primary-btn,html[data-theme] .toolbar>#quickAdd{align-self:flex-start;height:auto;min-height:44px;white-space:nowrap}
+html[data-theme] .bn-item.active{background:transparent;box-shadow:none}
+html[data-theme] .bn-add{background:var(--primary);color:var(--on-primary);border-radius:18px}
+html[data-theme] .bn-add svg{stroke:currentColor}
