@@ -1,7 +1,7 @@
 // Ledgerly service worker — network-first shell so updates appear immediately, cache fallback for offline.
 // Bump CACHE_VERSION whenever you deploy new versions of index.html, styles.css, app.js or config.js.
-const CACHE_VERSION = "ledgerly-v16";
-const SHELL = ["./index.html", "./styles.css", "./styles.css?v=16", "./app.js", "./app.js?v=16", "./config.js",
+const CACHE_VERSION = "ledgerly-v17";
+const SHELL = ["./index.html", "./styles.css", "./styles.css?v=17", "./app.js", "./app.js?v=17", "./config.js",
   "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png"];
 
 self.addEventListener("install", e => {

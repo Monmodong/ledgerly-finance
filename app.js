@@ -1763,6 +1763,99 @@ function toggleTheme(){
 if(window.matchMedia)matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change",()=>{if(state.theme==="material"){applyTheme();renderAll();}});
 $("themeToggle").onclick=toggleTheme;
 $("moreTheme").onclick=toggleTheme;
+/* ---------- AI review: build a prompt from my data and copy it ---------- */
+function buildAiPrompt(){
+  const P=n=>money(n),t0=today(),cur=t0.slice(0,7);
+  const perMonth={Daily:365/12,Weekly:52/12,Biweekly:26/12,Monthly:1,Yearly:1/12};
+  const mult=f=>perMonth[f]??0;
+  const recs=state.recurring.filter(isActiveRec);
+  const incRecs=recs.filter(r=>r.type==="Income"&&r.frequency!=="Once"),billRecs=recs.filter(r=>r.type==="Expense"&&r.frequency!=="Once");
+  const onceRecs=recs.filter(r=>r.frequency==="Once");
+  const dueDay=r=>{const d=toYmd(r.nextDate);return d?Number(d.slice(8,10)):"";};
+  // last 3 full months of transactions
+  const months=[];for(let i=1;i<=3;i++){const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-i);months.push(ymd(d).slice(0,7));}
+  const inWin=state.transactions.filter(t=>months.includes(String(t.date).slice(0,7)));
+  const activeMonths=new Set(inWin.map(t=>String(t.date).slice(0,7))).size||1;
+  const isDebtPay=t=>/^debt payment\b/i.test(String(t.notes||"").trim())||/^debt payment\b/i.test(String(t.description||"").trim());
+  const avgIncome=inWin.filter(t=>t.type==="Income").reduce((a,t)=>a+(Number(t.amount)||0),0)/activeMonths;
+  let L=[];
+  // income
+  const recIncome=incRecs.reduce((a,r)=>a+(Number(r.amount)||0)*mult(r.frequency),0);
+  L.push("## My monthly income");
+  if(incRecs.length){
+    incRecs.forEach(r=>L.push(`- ${r.description||r.category}: ${P(r.amount)} ${String(r.frequency).toLowerCase()} (next ${toYmd(r.nextDate)||"n/a"}, into ${r.account||"n/a"})`));
+    L.push(`- Estimated monthly income from schedules: ${P(round2(recIncome))}`);
+  }
+  if(avgIncome>0)L.push(`- Average income actually recorded over the last ${activeMonths} month(s): ${P(round2(avgIncome))}`);
+  if(!incRecs.length&&!(avgIncome>0))L.push("- (No income recorded in the app. Please ask me for my monthly take-home pay.)");
+  // bills
+  const billTotal=billRecs.reduce((a,r)=>a+(Number(r.amount)||0)*mult(r.frequency),0);
+  L.push("","## Fixed monthly obligations (recurring bills)");
+  if(billRecs.length){
+    billRecs.forEach(r=>L.push(`- ${r.description||r.category} (${r.category}): ${P(r.amount)} ${String(r.frequency).toLowerCase()}, due around day ${dueDay(r)||"?"}, ${isAutoPost(r)?"auto-posted":"manual"}`));
+    L.push(`- Total recurring bills per month: ${P(round2(billTotal))}`);
+  }else L.push("- (No recurring bills recorded.)");
+  if(onceRecs.length){L.push("- One-time scheduled items:");onceRecs.forEach(r=>L.push(`  - ${r.description||r.category}: ${P(r.amount)} on ${toYmd(r.nextDate)||"n/a"} (${r.type})`));}
+  // debts
+  const debts=state.debts.filter(d=>Number(d.balance)>0);
+  const minTotal=debts.reduce((a,d)=>a+(Number(d.minimumPayment)||0),0),debtTotal=debts.reduce((a,d)=>a+(Number(d.balance)||0),0);
+  L.push("","## Debts");
+  if(debts.length){
+    debts.forEach(d=>L.push(`- ${d.name} (${d.type||"Debt"}${d.lender?", "+d.lender:""}): balance ${P(d.balance)}${Number(d.originalBalance)>0?" of original "+P(d.originalBalance):""}, interest ${Number(d.interestRate)||0}% per year, minimum payment ${P(d.minimumPayment)}/month, due day ${Number(d.dueDay)||"?"}${d.notes?", note: "+d.notes:""}`));
+    L.push(`- Total debt: ${P(round2(debtTotal))}; total minimum payments per month: ${P(round2(minTotal))}`);
+  }else L.push("- No active debts recorded.");
+  // credit cards (accounts)
+  const cards=state.accounts.filter(isCard).map(a=>({a,o:accountBalance(a)})).filter(x=>x.o>0);
+  if(cards.length){L.push("- Credit card outstanding (from accounts):");cards.forEach(x=>L.push(`  - ${x.a.name}: ${P(x.o)}${Number(x.a.dueDay)>0?", payment due day "+Number(x.a.dueDay):""}`));}
+  // goals
+  L.push("","## Savings goals");
+  if(state.goals.length)state.goals.forEach(g=>{const tgt=Number(g.target)||0,sv=Number(g.saved)||0;L.push(`- ${g.name}: target ${P(tgt)}, saved ${P(sv)} (${tgt>0?Math.round(sv/tgt*100):0}%)${g.deadline?", deadline "+toYmd(g.deadline):""}${g.note?", note: "+g.note:""}`);});
+  else L.push("- No goals recorded.");
+  // account balances
+  L.push("","## Current account balances");
+  const liquid=state.accounts.filter(a=>!isCard(a));
+  liquid.forEach(a=>L.push(`- ${a.name} (${a.kind||"Account"}): ${P(accountBalance(a))}`));
+  if(liquid.length)L.push(`- Total liquid balance: ${P(round2(liquid.reduce((a,x)=>a+accountBalance(x),0)))}`);
+  // variable spending
+  const byCat={};
+  inWin.filter(t=>t.type==="Expense"&&!t.recurringId&&!isDebtPay(t)).forEach(t=>{byCat[t.category||"Others"]=(byCat[t.category||"Others"]||0)+(Number(t.amount)||0);});
+  const cats=Object.entries(byCat).sort((a,b)=>b[1]-a[1]);
+  L.push("","## Typical monthly spending (variable, last "+activeMonths+" month(s), excluding recurring bills and debt payments)");
+  if(cats.length){cats.forEach(([c,v])=>L.push(`- ${c}: ${P(round2(v/activeMonths))}`));L.push(`- Total variable spending per month: ${P(round2(cats.reduce((a,x)=>a+x[1],0)/activeMonths))}`);}
+  else L.push("- Not enough transaction history yet.");
+  // budgets
+  const latest={};state.budgets.filter(b=>b.month&&b.month<=cur).forEach(b=>{if(!latest[b.category]||b.month>latest[b.category].month)latest[b.category]=b;});
+  const bl=Object.values(latest).filter(b=>Number(b.limit)>0);
+  if(bl.length){L.push("","## My budget limits (per month)");bl.forEach(b=>L.push(`- ${b.category}: ${P(b.limit)}`));}
+  const head=`You are a practical personal finance advisor. Analyze my finances using the data below and give me a clear, realistic plan. I live in the Philippines and all amounts are in PHP (₱). Today is ${t0}. The data comes from my own tracker, so tell me if something looks missing or inconsistent.\n\n`;
+  const tail=`
+
+## What I want from you
+1. Compute my total monthly obligations (bills + minimum debt payments), what is left of my income, and my debt-to-income ratio.
+2. Tell me whether my finances are healthy, tight, or at risk, and explain why in plain language.
+3. Show me a month-by-month cash flow around my due dates and warn me about any periods where I might run short.
+4. Recommend a debt payoff order (compare avalanche vs snowball for my numbers) and how much extra I should put toward debt each month.
+5. Tell me how to split my leftover money between debt payoff, my emergency fund, and my other goals, and estimate when I would reach each goal and become debt-free.
+6. Point out my biggest risks and the 3 most impactful changes I could make right now.
+7. Give me a simple monthly budget I can follow (needs / debt / goals / spending).
+
+Show your calculations in a table, state any assumptions you make, and ask me questions if any important information is missing. Do not give generic advice; base everything on my numbers.`;
+  return head+L.join("\n")+tail;
+}
+async function copyAiPrompt(){
+  closeMoreSheet();closeSidebar();
+  let text;
+  try{text=buildAiPrompt();}catch(e){console.error(e);toast("Could not build the prompt.");return;}
+  let ok=false;
+  try{await navigator.clipboard.writeText(text);ok=true;}catch{}
+  if(!ok){
+    try{const ta=document.createElement("textarea");ta.value=text;ta.setAttribute("readonly","");ta.style.cssText="position:fixed;top:0;left:0;opacity:0";document.body.appendChild(ta);ta.select();ta.setSelectionRange(0,text.length);ok=document.execCommand("copy");ta.remove();}catch{}
+  }
+  if(ok)toast("Prompt copied. Paste it into your AI chat.");
+  else openModal("Copy this prompt",`<div class="field full"><label for="f_aiprompt">Select all and copy</label><textarea id="f_aiprompt" rows="14" readonly>${esc(text)}</textarea></div>`,async()=>{closeModal();});
+}
+["aiPromptSide","aiPromptMore"].forEach(id=>{const el=$(id);if(el)el.onclick=copyAiPrompt;});
+
 applyTheme();
 $("mobileMenu").onclick=()=>$("sidebar").classList.contains("open")?closeSidebar():openSidebar();
 $("bnMore").onclick=()=>$("moreSheet").classList.contains("hidden")?openMoreSheet():closeMoreSheet();
