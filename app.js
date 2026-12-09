@@ -320,7 +320,7 @@ function remove(entity,id){
 }
 
 /* ---------- navigation ---------- */
-const TITLES={dashboard:["OVERVIEW","Dashboard"],transactions:["ACTIVITY","Transactions"],accounts:["ACCOUNTS","Accounts"],budgets:["PLANNING","Budgets"],bills:["PLANNING","Bills"],map:["INSIGHTS","Spending map"],goals:["SAVING","Savings goals"],debts:["PAYOFF","Debts"],recurring:["AUTOMATION","Recurring transactions"],reports:["INSIGHTS","Reports"],categories:["SETUP","Categories"]};
+const TITLES={dashboard:["OVERVIEW","Dashboard"],transactions:["ACTIVITY","Transactions"],accounts:["ACCOUNTS","Accounts"],budgets:["PLANNING","Budgets"],bills:["PLANNING","Bills"],map:["INSIGHTS","Spending map"],goals:["SAVING","Savings goals"],debts:["PAYOFF","Debts"],recurring:["AUTOMATION","Recurring transactions"],reports:["INSIGHTS","Reports"],calendar:["PLANNING","Calendar & history"],categories:["SETUP","Categories"]};
 const MAIN_PAGES=["dashboard","transactions","accounts"];
 function syncNav(){
   const name=state.page;
@@ -1661,8 +1661,243 @@ document.addEventListener("click",e=>{
 });
 
 /* ---------- rendering ---------- */
+
+/* ---------- calendar, history and "will my balance cover it?" ---------- */
+const monthEnd=m=>{const [y,mo]=m.split("-").map(Number);return m+"-"+pad(new Date(y,mo,0).getDate());};
+const calTypeClass=t=>t==="Income"?"in":t==="Expense"?"out":t==="Debt"?"debt":"card";
+const calTypeLabel=e=>e.type==="Income"?"Income":e.type==="Debt"?"Debt payment":e.type==="Card"?"Credit card":(e.other?"Expense":"Bill");
+const calStatusLabel=e=>e.status==="paid"?(e.type==="Income"?"Received":"Paid"):e.status==="overdue"?"Overdue":e.status==="auto"?"Auto-posts":(e.type==="Income"?"Expected":"Due");
+function shortMoney(n){n=Math.abs(Number(n)||0);return "₱"+(n>=10000?(n/1000).toFixed(n%1000===0?0:1).replace(/\.0$/,"")+"k":Math.round(n).toLocaleString("en-PH"));}
+function monthShort(m,withYear){return new Date(m+"-01T00:00:00").toLocaleDateString("en",withYear?{month:"short",year:"2-digit"}:{month:"short"});}
+function dayLabel(d){return new Date(d+"T00:00:00").toLocaleDateString("en-PH",{month:"short",day:"numeric"});}
+
+/* Everything that moves money in one month: scheduled items (with paid / due / overdue status), debt minimums, card payments. */
+function calEvents(m,opts={}){
+  const now=today(),start=m+"-01",end=monthEnd(m),txs=monthTx(m),used=new Set(),ev=[];
+  state.recurring.forEach(r=>{
+    if(r.type!=="Income"&&r.type!=="Expense")return;
+    const act=isActiveRec(r);
+    const linked=txs.filter(t=>t.recurringId&&String(t.recurringId)===String(r.id)&&t.type===r.type).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+    if(!act&&!linked.length)return;
+    let dates=billOccurrences(r,m);
+    if(!act&&r.frequency!=="Once")dates=dates.slice(0,linked.length);
+    const name=r.description||r.category||r.type,auto=isAutoPost(r),n=Math.max(dates.length,linked.length);
+    for(let i=0;i<n;i++){
+      const tx=linked[i],d=dates[i];
+      if(tx){used.add(tx.id);ev.push({date:toYmd(tx.date),name,type:r.type,amount:Number(tx.amount)||0,status:"paid",txId:tx.id,rid:r.id,category:r.category,account:tx.account||r.account});}
+      else if(d){ev.push({date:d,name,type:r.type,amount:Number(r.amount)||0,status:d>=now?"due":(auto?"auto":"overdue"),rid:r.id,manual:!auto,category:r.category,account:r.account});}
+    }
+  });
+  txs.filter(t=>t.type==="Expense"&&isDebtPaymentTx(t)&&!used.has(t.id)).forEach(t=>{used.add(t.id);ev.push({date:toYmd(t.date),name:t.description||"Debt payment",type:"Debt",amount:Number(t.amount)||0,status:"paid",txId:t.id,category:"Debt payment",account:t.account});});
+  if(m>=monthNow()){
+    debtDueBetween(m===monthNow()?now:start,end).forEach(x=>ev.push({date:x.date,name:x.name+" (minimum)",type:"Debt",amount:x.amount,status:x.overdue?"overdue":"due",category:"Debt minimum"}));
+    state.accounts.filter(a=>isCard(a)&&Number(a.dueDay)>=1&&Number(a.dueDay)<=31).forEach(a=>{
+      const bal=accountBalance(a);if(bal<=0.005)return;
+      const dd=ymd(nextDue(Number(a.dueDay)));
+      if(dd>=start&&dd<=end)ev.push({date:dd,name:a.name+" payment",type:"Card",amount:round2(bal),status:"due",category:"Balance outstanding now",account:a.name,accId:a.id});
+    });
+  }
+  if(opts.all)txs.forEach(t=>{if(used.has(t.id)||(t.type!=="Income"&&t.type!=="Expense"))return;ev.push({date:toYmd(t.date),name:t.description||t.category,type:t.type,amount:Number(t.amount)||0,status:"paid",txId:t.id,category:t.category,account:t.account,other:true});});
+  return ev.filter(e=>e.date).sort((a,b)=>a.date.localeCompare(b.date)||((a.type==="Income"?0:1)-(b.type==="Income"?0:1))||b.amount-a.amount);
+}
+/* Unpaid money still to move between two dates. Late manual bills count today; late income is NOT counted until it arrives. */
+function forecastItems(from,through){
+  const out=[];let m=from.slice(0,7),guard=0;
+  while(m<=through.slice(0,7)&&guard++<14){
+    calEvents(m).forEach(e=>{
+      if(e.status!=="due"&&e.status!=="overdue")return;
+      if(e.status==="overdue"&&e.type==="Income")return;
+      const date=e.date<from?from:e.date;
+      if(date>through)return;
+      out.push({...e,date,late:e.status==="overdue"});
+    });
+    m=addMonths(m,1);
+  }
+  return out.sort((a,b)=>a.date.localeCompare(b.date)||((a.type==="Income"?0:1)-(b.type==="Income"?0:1))||b.amount-a.amount);
+}
+function projectCash(through){
+  const from=today(),items=forecastItems(from,through);
+  let bal=liquidBalance();const start=bal,byDay=new Map();
+  items.forEach(it=>{bal=round2(bal+(it.type==="Income"?it.amount:-it.amount));it.after=bal;byDay.set(it.date,bal);});
+  return {from,through,start,items,end:bal,byDay};
+}
+function dailySeries(p){
+  const out=[];let cur=p.start,d=p.from,guard=0;
+  while(d<=p.through&&guard++<800){if(p.byDay.has(d))cur=p.byDay.get(d);out.push({date:d,bal:cur});d=addDaysYmd(d,1);}
+  return out;
+}
+function coverAnalysis(days){
+  const p=projectCash(addDaysYmd(today(),days));
+  const outs=p.items.filter(i=>i.type!=="Income"),ins=p.items.filter(i=>i.type==="Income");
+  const due=round2(outs.reduce((a,i)=>a+i.amount,0)),inc=round2(ins.reduce((a,i)=>a+i.amount,0));
+  const series=dailySeries(p);
+  let min=p.start,minDate=p.from,short=null;
+  series.forEach(s=>{if(s.bal<min){min=s.bal;minDate=s.date;}if(!short&&s.bal<0)short=s;});
+  const level=!p.items.length?"clear":min<0?"short":min<Math.max(500,due*0.1)?"tight":"ok";
+  const trigger=short?p.items.find(i=>i.date===short.date&&i.type!=="Income"):null;
+  const rescue=short?ins.find(i=>i.date>short.date):null;
+  return {days,p,due,inc,series,min:round2(min),minDate,short,level,trigger,rescue,start:p.start,end:p.end,outs,ins};
+}
+
+/* ----- dashboard: will your balance cover it? ----- */
+function renderCoverCard(){
+  const panel=$("coverPanel");if(!panel)return;
+  const days=state.coverDays||30;
+  document.querySelectorAll("[data-cover]").forEach(b=>b.classList.toggle("active",Number(b.dataset.cover)===days));
+  const a=coverAnalysis(days),pal=chartPalette();
+  const badge=$("coverBadge"),names={ok:"Covered",tight:"Tight",short:"Short",clear:"Clear"};
+  badge.textContent=names[a.level];badge.className="safe-badge"+(a.level==="ok"?" ok":a.level==="short"?" over":a.level==="tight"?" warn":"");
+  $("coverSub").textContent=`Cash in your non-credit-card accounts vs what is due in the next ${days} days`;
+  let msg;
+  if(a.level==="clear")msg=`Nothing is scheduled in the next ${days} days, so your ${money(a.start)} is not committed.`;
+  else if(a.level==="short"){
+    msg=`Not on current numbers. You would be ${money(-a.min)} short around ${fmtDate(a.short.date)}${a.trigger?`, when ${a.trigger.name} (${money(a.trigger.amount)}) is due`:""}.`;
+    msg+=a.rescue?` Income of ${money(a.rescue.amount)} (${a.rescue.name}) is not due until ${fmtDate(a.rescue.date)}, so it arrives after the gap.`:" No income is scheduled to fill the gap in this period.";
+  }else if(a.level==="tight")msg=`Just about. You would dip to ${money(a.min)} on ${fmtDate(a.minDate)}, which leaves very little buffer.`;
+  else msg=`Yes. Your ${money(a.start)} covers the ${money(a.due)} due${a.inc?`, and you would finish around ${money(a.end)} after ${money(a.inc)} of income`:""}. Lowest point: ${money(a.min)} on ${fmtDate(a.minDate)}.`;
+  const bs=budgetSnapshot(monthNow());
+  if(bs.hasBudget&&bs.safe>0&&a.min<bs.safe&&a.level!=="clear")msg+=` Note: safe-to-spend shows ${money(bs.safe)}, but your lowest projected cash is ${money(a.min)}, so spend by cash, not only by budget.`;
+  const v=$("coverVerdict");v.textContent=msg;v.className="cover-verdict "+a.level;
+  $("coverCash").textContent=money(a.start);$("coverDue").textContent=money(a.due);$("coverIncome").textContent=money(a.inc);
+  $("coverLow").textContent=money(a.min);$("coverLow").classList.toggle("negative",a.min<0);
+  const sc=$("safeCover");
+  if(sc){
+    sc.className="safe-cover "+a.level;
+    sc.textContent=a.level==="short"?`Cash check: ${money(-a.min)} short by ${fmtDate(a.short.date)}. See the forecast below.`:a.level==="tight"?`Cash check: tight. Lowest projected cash ${money(a.min)}.`:a.level==="ok"?`Cash check: your balance covers everything due in ${days} days.`:"";
+    sc.classList.toggle("hidden",a.level==="clear");
+  }
+  const zero=a.series.map(()=>0),bad=a.min<0;
+  chart("coverChart","line",{labels:a.series.map(s=>dayLabel(s.date)),datasets:[
+    {label:"Projected cash",data:a.series.map(s=>s.bal),borderColor:bad?pal.expense:pal.income,backgroundColor:(bad?pal.expense:pal.income)+"18",fill:true,tension:0,stepped:true,pointRadius:0,borderWidth:2},
+    {label:"Zero",data:zero,borderColor:getComputedStyle(document.body).getPropertyValue("--muted").trim()||"#888",borderDash:[4,4],borderWidth:1,pointRadius:0,fill:false}]});
+  const rows=a.p.items.slice(0,6);
+  $("coverList").innerHTML=rows.length?`<div class="cover-row head"><span>DATE</span><span>WHAT</span><span>AMOUNT</span><span>CASH AFTER</span></div>`+rows.map(it=>`<div class="cover-row ${it.after<0?"neg":""}"><span class="cover-date">${esc(dayLabel(it.date))}</span><span class="cover-name"><strong>${esc(it.name)}</strong><small>${esc(calTypeLabel(it))}${it.late?" · overdue":""}</small></span><span class="amount ${it.type==="Income"?"income":"expense"}">${it.type==="Income"?"+":"−"}${money(it.amount)}</span><span class="cover-after ${it.after<0?"neg":""}">${money(it.after)}</span></div>`).join("")+(a.p.items.length>rows.length?`<div class="cover-more">+${a.p.items.length-rows.length} more in the calendar</div>`:""):"";
+}
+
+/* ----- calendar page ----- */
+function renderCalendarPage(){
+  if(state.page!=="calendar")return;
+  const view=state.calView||"calendar";
+  $("calViewCalendar").classList.toggle("hidden",view!=="calendar");
+  $("calViewHistory").classList.toggle("hidden",view!=="history");
+  document.querySelectorAll("[data-calview]").forEach(b=>b.classList.toggle("active",b.dataset.calview===view));
+  if(view==="calendar")renderCalendarView();else renderHistoryView();
+}
+function renderCalendarView(){
+  const m=state.calMonth||(state.calMonth=monthNow()),now=today(),end=monthEnd(m),cur=monthNow();
+  $("calMonthLabel").textContent=monthLabel(m);$("calAll").checked=!!state.calAll;
+  const ev=calEvents(m,{all:!!state.calAll}),byDate=new Map();
+  ev.forEach(e=>{if(!byDate.has(e.date))byDate.set(e.date,[]);byDate.get(e.date).push(e);});
+  const series=m>=cur?new Map(dailySeries(projectCash(end)).map(s=>[s.date,s.bal])):new Map();
+  const isIn=e=>e.type==="Income",tot=f=>round2(ev.filter(f).reduce((a,e)=>a+e.amount,0));
+  const inAll=tot(isIn),inPaid=tot(e=>isIn(e)&&e.status==="paid"),outAll=tot(e=>!isIn(e)),outPaid=tot(e=>!isIn(e)&&e.status==="paid");
+  $("calIn").textContent=money(inAll);$("calInNote").textContent=`${money(inPaid)} received · ${money(round2(inAll-inPaid))} to come`;
+  $("calOut").textContent=money(outAll);$("calOutNote").textContent=`${money(outPaid)} paid · ${money(round2(outAll-outPaid))} still due`;
+  $("calNet").textContent=money(round2(inAll-outAll));$("calNet").classList.toggle("negative",inAll-outAll<0);
+  let low=null;series.forEach((b,d)=>{if(d<=end&&d.startsWith(m)&&(!low||b<low.bal))low={date:d,bal:b};});
+  $("calLow").textContent=low?money(low.bal):"—";$("calLow").classList.toggle("negative",!!low&&low.bal<0);
+  $("calLowNote").textContent=low?`Lowest cash, ${dayLabel(low.date)}`:(m<cur?"Past month":"No forecast yet");
+  const [y,mo]=m.split("-").map(Number),first=new Date(y,mo-1,1).getDay(),days=new Date(y,mo,0).getDate();
+  if(!state.calSel||!state.calSel.startsWith(m))state.calSel=(m===cur?now:m+"-01");
+  let cells="";
+  for(let i=0;i<first;i++)cells+='<span class="cal-cell blank"></span>';
+  for(let d=1;d<=days;d++){
+    const date=m+"-"+pad(d),list=byDate.get(date)||[],bal=series.get(date);
+    const chips=list.slice(0,2).map(e=>`<span class="cal-chip ${calTypeClass(e.type)} ${e.status}"><span class="nm">${e.status==="paid"?"✓ ":""}${esc(e.name)}</span><b>${shortMoney(e.amount)}</b></span>`).join("")+(list.length>2?`<span class="cal-more">+${list.length-2} more</span>`:"");
+    const dots=list.slice(0,5).map(e=>`<i class="cal-dot ${calTypeClass(e.type)} ${e.status}"></i>`).join("");
+    const cls=["cal-cell",date===now?"today":"",date===state.calSel?"sel":"",bal!=null&&bal<0?"short":"",list.length?"has":""].filter(Boolean).join(" ");
+    cells+=`<button type="button" class="${cls}" data-cal-day="${date}"><span class="cal-num">${d}</span><span class="cal-chips">${chips}</span><span class="cal-dots">${dots}</span>${list.length&&bal!=null?`<span class="cal-bal ${bal<0?"neg":""}">${shortMoney(bal)}</span>`:""}</button>`;
+  }
+  $("calGrid").innerHTML=cells;
+  renderCalDay(state.calSel,byDate,series);
+}
+function renderCalDay(date,byDate,series){
+  const list=byDate.get(date)||[],isIn=e=>e.type==="Income";
+  const inn=round2(list.filter(isIn).reduce((a,e)=>a+e.amount,0)),out=round2(list.filter(e=>!isIn(e)).reduce((a,e)=>a+e.amount,0));
+  const title=new Date(date+"T00:00:00").toLocaleDateString("en-PH",{weekday:"long",month:"long",day:"numeric"});
+  const bal=series.get(date);
+  const rows=list.map(e=>{
+    let act="";
+    if(e.txId)act=`<button class="small-action" data-edit-tx="${esc(e.txId)}">Edit</button>`;
+    else if(e.rid&&e.manual&&(e.status==="due"||e.status==="overdue"))act=`<button class="small-action primary" data-log-rec="${esc(e.rid)}">Log</button>`;
+    else if(e.accId)act=`<button class="small-action primary" data-pay-card="${esc(e.accId)}">Pay</button>`;
+    return `<div class="cal-item ${e.status}"><i class="cal-dot ${calTypeClass(e.type)} ${e.status}"></i><div class="cal-item-main"><strong>${esc(e.name)}</strong><small>${esc(calTypeLabel(e))}${e.category?" · "+esc(e.category):""}${e.account?" · "+esc(e.account):""}</small></div><div class="cal-item-side"><strong class="amount ${isIn(e)?"income":"expense"}">${isIn(e)?"+":"−"}${money(e.amount)}</strong><span class="cal-status ${e.status}">${calStatusLabel(e)}</span></div>${act}</div>`;
+  }).join("");
+  $("calDay").innerHTML=`<div class="panel-heading"><div><h3>${esc(title)}</h3><p>${list.length?`${money(inn)} in · ${money(out)} out`:"Nothing scheduled"}</p></div>${bal!=null?`<span class="safe-badge ${bal<0?"over":"ok"}" title="Projected cash at the end of this day">Cash ${money(bal)}</span>`:""}</div>${rows||`<div class="empty-state">No bills, income or payments on this day.${state.calAll?"":" Turn on “Show all transactions” to include everyday spending."}</div>`}`;
+}
+
+/* ----- history ----- */
+function liquidAt(date){
+  const dt=t=>String(t.date).slice(0,10);
+  if(!state.accounts.length)return state.transactions.filter(t=>dt(t)<=date).reduce((a,t)=>a+(t.type==="Income"?1:-1)*Number(t.amount||0),0);
+  let tot=0;
+  state.accounts.filter(a=>!isCard(a)).forEach(a=>{
+    const tx=state.transactions.filter(t=>t.account===a.name&&dt(t)<=date);
+    const tin=state.transfers.filter(t=>t.toAccount===a.name&&String(t.date).slice(0,10)<=date).reduce((s,t)=>s+Number(t.amount||0),0);
+    const tout=state.transfers.filter(t=>t.fromAccount===a.name&&String(t.date).slice(0,10)<=date).reduce((s,t)=>s+Number(t.amount||0),0);
+    tot+=Number(a.openingBalance||0)+sum(tx,"Income")-sum(tx,"Expense")+tin-tout;
+  });
+  return tot;
+}
+function renderHistoryView(){
+  const n=state.histRange||6,cur=monthNow(),months=Array.from({length:n},(_,i)=>addMonths(cur,i-n+1));
+  document.querySelectorAll("[data-hist]").forEach(b=>b.classList.toggle("active",Number(b.dataset.hist)===n));
+  const withYear=n>6||months[0].slice(0,4)!==cur.slice(0,4),labels=months.map(m=>monthShort(m,withYear)),pal=chartPalette();
+  const inc=months.map(m=>round2(sum(monthTx(m),"Income"))),exp=months.map(m=>round2(sum(monthTx(m),"Expense"))),net=inc.map((v,i)=>round2(v-exp[i]));
+  const prim=getComputedStyle(document.body).getPropertyValue("--primary").trim()||"#5367e8";
+  chart("histFlowChart","bar",{labels,datasets:[
+    {label:"Income",data:inc,backgroundColor:pal.income,borderRadius:4},
+    {label:"Expenses",data:exp,backgroundColor:pal.expense,borderRadius:4},
+    {type:"line",label:"Net",data:net,borderColor:"#d9962b",backgroundColor:"#d9962b",tension:.3,pointRadius:3,borderWidth:2,fill:false}]});
+  const bal=months.map(m=>round2(liquidAt(m===cur?today():monthEnd(m))));
+  chart("histBalanceChart","line",{labels,datasets:[{label:"Cash on hand",data:bal,borderColor:prim,backgroundColor:prim+"22",fill:true,tension:.3,pointRadius:3,borderWidth:2}]});
+  // what's paid: bills x months
+  const per=months.map(m=>billsFor(m)),rows=new Map();
+  per.forEach((bills,i)=>bills.forEach(b=>{const id=b.schedule.id;if(!rows.has(id))rows.set(id,{name:b.name,amount:Number(b.schedule.amount)||0,freq:b.schedule.frequency,cells:Array(n).fill(null)});rows.get(id).cells[i]=b;}));
+  $("paidHead").innerHTML=`<tr><th>BILL</th>${labels.map(l=>`<th>${esc(l)}</th>`).join("")}</tr>`;
+  const cell=(b,m)=>{
+    if(!b)return '<td class="pm none">·</td>';
+    if(b.status==="paid")return `<td class="pm paid">✓ ${money(b.actual)}</td>`;
+    if(b.status==="partial")return `<td class="pm partial">part ${money(b.actual)}<small>of ${money(b.planned)}</small></td>`;
+    if(b.status==="overdue")return `<td class="pm missed">✕ not paid<small>${money(b.planned)}</small></td>`;
+    if(m===cur)return `<td class="pm upcoming">due ${b.due?Number(b.due.slice(8,10)):""}<small>${money(b.planned)}</small></td>`;
+    return '<td class="pm none">—</td>';
+  };
+  const list=[...rows.values()].sort((a,b)=>a.name.localeCompare(b.name));
+  $("paidBody").innerHTML=list.length?list.map(r=>`<tr><td><strong>${esc(r.name)}</strong><small class="pm-sub">${money(r.amount)} · ${esc(r.freq||"")}</small></td>${r.cells.map((b,i)=>cell(b,months[i])).join("")}</tr>`).join("")+
+    `<tr class="pm-foot"><td>Planned</td>${per.map(b=>`<td>${money(round2(b.reduce((a,x)=>a+x.planned,0)))}</td>`).join("")}</tr><tr class="pm-foot"><td>Paid</td>${per.map(b=>`<td>${money(round2(b.reduce((a,x)=>a+x.actual,0)))}<small>${b.filter(x=>x.settled).length} of ${b.length} bills</small></td>`).join("")}</tr>`
+    :`<tr><td colspan="${n+1}" class="empty-state">No bills to show yet. Add recurring expenses to track what is paid.</td></tr>`;
+  // what changed: month to date vs same days last month
+  const prev=addMonths(cur,-1),cut=Number(today().slice(8,10)),dayOf=t=>Number(String(t.date).slice(8,10));
+  const curTx=monthTx(cur).filter(t=>dayOf(t)<=cut),prevTx=monthTx(prev).filter(t=>dayOf(t)<=cut);
+  $("changeSub").textContent=`${monthShort(cur)} 1–${cut} compared with ${monthShort(prev)} 1–${cut}`;
+  const billsCur=round2(billsFor(cur).reduce((a,b)=>a+b.planned,0)),billsPrev=round2(billsFor(prev).reduce((a,b)=>a+b.planned,0));
+  const stat=(label,c,p,goodUp)=>{const d=round2(c-p),pc=p?Math.abs(d)/Math.abs(p)*100:null,up=d>0;return `<div class="change-stat"><span>${label}</span><strong>${money(c)}</strong><small class="${d===0?"":(up===goodUp?"good":"bad")}">${d===0?"No change":`${up?"▲":"▼"} ${money(Math.abs(d))}${pc!=null?` (${pc.toFixed(0)}%)`:""}`} <em>vs ${money(p)}</em></small></div>`;};
+  const ci=sum(curTx,"Income"),pi=sum(prevTx,"Income"),ce=sum(curTx,"Expense"),pe=sum(prevTx,"Expense");
+  $("changeSummary").innerHTML=stat("Income",ci,pi,true)+stat("Expenses",ce,pe,false)+stat("Net",ci-ce,pi-pe,true)+stat("Bills scheduled (whole month)",billsCur,billsPrev,false);
+  const cc=catTotals(curTx),pc2=catTotals(prevTx),cats=[...new Set([...cc.keys(),...pc2.keys()])].map(c=>({c,cur:cc.get(c)||0,prev:pc2.get(c)||0})).map(x=>({...x,d:round2(x.cur-x.prev)})).filter(x=>Math.abs(x.d)>=0.5).sort((a,b)=>Math.abs(b.d)-Math.abs(a.d)).slice(0,6);
+  $("changeList").innerHTML=cats.length?cats.map(x=>`<div class="change-row"><span class="change-cat">${esc(x.c)}${!x.prev?' <em>new</em>':!x.cur?' <em>none this month</em>':""}</span><span class="change-vals">${money(x.prev)} → ${money(x.cur)}</span><strong class="${x.d>0?"bad":"good"}">${x.d>0?"▲":"▼"} ${money(Math.abs(x.d))}</strong></div>`).join(""):'<div class="empty-state">No category changes to show yet for this period.</div>';
+}
+
+document.addEventListener("click",e=>{
+  const b=e.target.closest("[data-calview],[data-hist],[data-cover],[data-cal-day],[data-cal-nav],[data-scroll]");
+  if(!b)return;
+  if(b.dataset.calview){state.calView=b.dataset.calview;renderCalendarPage();}
+  else if(b.dataset.hist){state.histRange=Number(b.dataset.hist);renderHistoryView();}
+  else if(b.dataset.cover){state.coverDays=Number(b.dataset.cover);renderCoverCard();}
+  else if(b.dataset.calDay){state.calSel=b.dataset.calDay;renderCalendarView();}
+  else if(b.dataset.calNav){
+    const k=b.dataset.calNav;
+    if(k==="today"){state.calMonth=monthNow();state.calSel=today();}
+    else{state.calMonth=addMonths(state.calMonth||monthNow(),k==="prev"?-1:1);state.calSel="";}
+    renderCalendarView();
+  }
+  else if(b.dataset.scroll){const t=$(b.dataset.scroll);if(t)t.scrollIntoView({behavior:"smooth",block:"start"});}
+});
+$("calAll")&&$("calAll").addEventListener("change",e=>{state.calAll=e.target.checked;renderCalendarView();});
+
 function renderAll(){
-  [renderDashboard,renderTransactions,renderAccounts,renderCardReminders,renderBudgets,renderBills,renderMap,renderHomeExtras,renderPayoffPlanner,renderGoals,renderDebts,renderRecurring,renderCategories,renderReports].forEach(fn=>{try{fn();}catch(e){console.error(fn.name,e);}});
+  [renderDashboard,renderCoverCard,renderCalendarPage,renderTransactions,renderAccounts,renderCardReminders,renderBudgets,renderBills,renderMap,renderHomeExtras,renderPayoffPlanner,renderGoals,renderDebts,renderRecurring,renderCategories,renderReports].forEach(fn=>{try{fn();}catch(e){console.error(fn.name,e);}});
 }
 
 /* ---------- swipe to edit/delete (mobile transaction list) ---------- */

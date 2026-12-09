@@ -18,7 +18,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Roboto+Flex:wght@400..700&display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;800&family=Nunito:wght@700;800&family=Poppins:wght@600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="styles.css?v=17">
+  <link rel="stylesheet" href="styles.css?v=18">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 </head>
@@ -33,6 +33,7 @@
         <button class="nav-item" data-page="accounts"><span class="nav-ico"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="2.5" y="5.5" width="19" height="13" rx="2.2"/><path d="M2.5 9.5h19M16 14.5h2.5"/></svg></span> Accounts</button>
         <button class="nav-item" data-page="budgets"><span class="nav-ico"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.2A9 9 0 0 1 20.8 9H15z"/></svg></span> Budgets</button>
         <button class="nav-item" data-page="bills"><span class="nav-ico"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg></span> Bills</button>
+        <button class="nav-item" data-page="calendar"><span class="nav-ico"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></span> Calendar</button>
         <button class="nav-item" data-page="map"><span class="nav-ico"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg></span> Map</button>
         <button class="nav-item" data-page="goals"><span class="nav-ico"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/></svg></span> Goals</button>
         <button class="nav-item" data-page="debts"><span class="nav-ico"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v18M6 8h12M8 8l-3 6h6zM16 8l3 6h-6z"/></svg></span> Debts</button>
@@ -83,6 +84,7 @@
               <div><span>Days left</span><strong id="safeDays">—</strong></div>
             </div>
             <p class="safe-note" id="safeNote"></p>
+            <button type="button" class="safe-cover hidden" id="safeCover" data-scroll="coverPanel"></button>
             <p class="safe-debt-note hidden" id="safeDebtNote"></p>
             <button class="text-btn safe-link" data-goto="budgets">Open budgets →</button>
           </article>
@@ -91,6 +93,15 @@
             <div id="dashboardBudgetList" class="dashboard-budget-list"></div>
           </article>
         </div>
+        <article class="panel cover-card" id="coverPanel">
+          <div class="panel-heading"><div><h3>Will your balance cover it?</h3><p id="coverSub">Cash vs what is due</p></div><span class="safe-badge" id="coverBadge">—</span></div>
+          <div class="cal-seg cover-seg" aria-label="Look ahead"><button type="button" data-cover="7">7 days</button><button type="button" data-cover="14">14 days</button><button type="button" class="active" data-cover="30">30 days</button></div>
+          <p class="cover-verdict" id="coverVerdict"></p>
+          <div class="cover-stats"><div><span>Cash now</span><strong id="coverCash">—</strong></div><div><span>Due</span><strong id="coverDue">—</strong></div><div><span>Income due</span><strong id="coverIncome">—</strong></div><div><span>Lowest point</span><strong id="coverLow">—</strong></div></div>
+          <div class="chart-wrap cover-chart"><canvas id="coverChart"></canvas></div>
+          <div id="coverList" class="cover-list"></div>
+          <button type="button" class="text-btn" data-goto="calendar">Open calendar →</button>
+        </article>
         <article class="panel" id="billsSoonPanel"><div class="panel-heading"><div><h3>Bills coming up</h3><p>Due in the next 14 days</p></div><button class="text-btn" data-goto="bills">All bills →</button></div><div id="billsSoonList"></div></article>
         <article class="panel insight-card"><div class="panel-heading"><div><h3>AI money insight</h3><p>Cash, bills, debt, and payday guidance</p></div><span class="insight-badge">AI</span></div><div class="insight-text" id="insightText"></div></article>
         <article class="panel account-overview"><div class="panel-heading"><div><h3>Account balances</h3><p>Available balances and credit-card outstanding amounts</p></div><button class="text-btn" data-goto="accounts">Manage accounts →</button></div><div id="dashboardAccounts" class="account-mini-grid"></div></article>
@@ -122,6 +133,32 @@
           <article class="summary-card"><div class="card-top"><span>Open bills</span></div><div class="metric" id="billOpen">0</div><div class="metric-note" id="billOpenNote"></div></article>
         </div>
         <div class="bill-grid" id="billList"></div>
+      </section>
+
+      <section class="page" id="page-calendar">
+        <div class="section-intro"><div><h2>Calendar &amp; history</h2><p>See the exact days money comes in and goes out, what is paid, and what changed.</p></div><div class="cal-controls"><div class="cal-seg" role="tablist" aria-label="View"><button type="button" class="active" data-calview="calendar">Calendar</button><button type="button" data-calview="history">History</button></div></div></div>
+        <div id="calViewCalendar">
+          <div class="cal-nav"><button type="button" class="icon-btn" data-cal-nav="prev" aria-label="Previous month">‹</button><strong id="calMonthLabel"></strong><button type="button" class="icon-btn" data-cal-nav="next" aria-label="Next month">›</button><button type="button" class="small-action" data-cal-nav="today">Today</button><label class="cal-check"><input type="checkbox" id="calAll"><span>Show all transactions</span></label></div>
+          <div class="summary-grid cal-summary">
+            <article class="summary-card"><div class="card-top"><span>Money in</span></div><div class="metric income-text" id="calIn">₱0.00</div><div class="metric-note" id="calInNote"></div></article>
+            <article class="summary-card"><div class="card-top"><span>Money out</span></div><div class="metric expense-text" id="calOut">₱0.00</div><div class="metric-note" id="calOutNote"></div></article>
+            <article class="summary-card"><div class="card-top"><span>Net for the month</span></div><div class="metric" id="calNet">₱0.00</div><div class="metric-note">In minus out</div></article>
+            <article class="summary-card"><div class="card-top"><span>Lowest projected cash</span></div><div class="metric" id="calLow">—</div><div class="metric-note" id="calLowNote"></div></article>
+          </div>
+          <div class="cal-layout">
+            <article class="panel cal-panel"><div class="cal-week"><span>SUN</span><span>MON</span><span>TUE</span><span>WED</span><span>THU</span><span>FRI</span><span>SAT</span></div><div class="cal-grid" id="calGrid"></div><div class="cal-legend"><span><i class="cal-dot in"></i>Income</span><span><i class="cal-dot out"></i>Bills &amp; spending</span><span><i class="cal-dot debt"></i>Debt &amp; cards</span><span class="cal-legend-note">Faded = already paid · red day = cash runs out</span></div></article>
+            <article class="panel cal-day" id="calDay"></article>
+          </div>
+        </div>
+        <div id="calViewHistory" class="hidden">
+          <div class="cal-nav"><div class="cal-seg" aria-label="Range"><button type="button" class="active" data-hist="6">6 months</button><button type="button" data-hist="12">12 months</button></div></div>
+          <div class="dashboard-grid hist-grid">
+            <article class="panel chart-panel"><div class="panel-heading"><div><h3>Money in vs out</h3><p>Income, expenses and net for each month</p></div></div><div class="chart-wrap"><canvas id="histFlowChart"></canvas></div></article>
+            <article class="panel chart-panel"><div class="panel-heading"><div><h3>Cash history</h3><p>Cash on hand at the end of each month</p></div></div><div class="chart-wrap"><canvas id="histBalanceChart"></canvas></div></article>
+          </div>
+          <article class="panel"><div class="panel-heading"><div><h3>What’s paid</h3><p>Every bill, month by month. ✓ paid · part = partly paid · ✕ not paid</p></div></div><div class="table-wrap"><table class="paid-matrix"><thead id="paidHead"></thead><tbody id="paidBody"></tbody></table></div></article>
+          <article class="panel"><div class="panel-heading"><div><h3>What changed</h3><p id="changeSub"></p></div></div><div class="change-summary" id="changeSummary"></div><div class="change-list" id="changeList"></div></article>
+        </div>
       </section>
 
       <section class="page" id="page-map">
@@ -210,6 +247,7 @@
       <div class="more-grid">
         <button class="more-tile" data-page="budgets"><span><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.2A9 9 0 0 1 20.8 9H15z"/></svg></span><strong>Budgets</strong><small>Monthly limits</small></button>
         <button class="more-tile" data-page="bills"><span><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg></span><strong>Bills</strong><small>Planned vs actual</small></button>
+        <button class="more-tile" data-page="calendar"><span><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></span><strong>Calendar</strong><small>Due dates &amp; history</small></button>
         <button class="more-tile" data-page="map"><span><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg></span><strong>Map</strong><small>Where you spend</small></button>
         <button class="more-tile" data-page="goals"><span><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/></svg></span><strong>Goals</strong><small>Savings targets</small></button>
         <button class="more-tile" data-page="debts"><span><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v18M6 8h12M8 8l-3 6h6zM16 8l3 6h-6z"/></svg></span><strong>Debts</strong><small>Payoff tracker</small></button>
@@ -229,7 +267,7 @@
   <div class="scrim hidden" id="scrim"></div>
   <div id="printArea"></div>
   <div class="toast" id="toast"></div>
-  <script src="config.js"></script><script src="app.js?v=17"></script>
+  <script src="config.js"></script><script src="app.js?v=18"></script>
   <script>
     if ("serviceWorker" in navigator) {
       let refreshing = false;
@@ -239,7 +277,7 @@
         window.location.reload();
       });
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("sw.js?v=17", {updateViaCache: "none"}).then(reg => reg.update()).catch(console.error);
+        navigator.serviceWorker.register("sw.js?v=18", {updateViaCache: "none"}).then(reg => reg.update()).catch(console.error);
       });
     }
   </script>
